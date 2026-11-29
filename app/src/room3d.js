@@ -99,16 +99,17 @@ function drawPrecipitation(ctx, kind) {
     // 開くたびに模様が変わらないよう、乱数は使わない。縦は等しく並べ、横は黄金比ずつずらして
     // 散らす（単純な掛け算の余りだと、斜めの帯に固まって見えた）
     const x = ((i * 0.618034) % 1) * w;
-    const y = (i / 40) * h;
-    if (kind === "rain") {
+    // 上下の端にかかる粒が切れて見えないよう、1つ上と1つ下にも描く（はみ出た分だけが残る）
+    for (const y of [(i / 40) * h - h, (i / 40) * h, (i / 40) * h + h]) {
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x - 2, y + 10);
-      ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.arc(x, y, 1.8, 0, Math.PI * 2);
-      ctx.fill();
+      if (kind === "rain") {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 2, y + 10);
+        ctx.stroke();
+      } else {
+        ctx.arc(x, y, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 }

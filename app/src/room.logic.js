@@ -28,15 +28,22 @@ function phaseOf(hour) {
   return "day";
 }
 
-// lux が分からない（センサーの値が無い、気分を固定した練習など）ときは、明るい日として見せる。
+// 窓の明るさ（0〜1）。照度が分からない日は天気で決める。雨の日に、晴れの青い空の上に
+// 雨が降らないように
+function daylightOf(lux, kind) {
+  if (typeof lux === "number" && Number.isFinite(lux)) {
+    return Math.min(Math.max((lux - DIM_LUX) / (BRIGHT_LUX - DIM_LUX), 0), 1);
+  }
+  return ["cloudy", "rain", "snow"].includes(kind) ? 0 : 1;
+}
+
+// lux が分からない（センサーの値が無い、気分を固定した練習など）ときは、晴れなら明るい日として見せる。
 // weather は roomDataFrom の形で、読んだ日のうちだけ窓に出す
 export function roomLook({ now = Date.now(), lux = null, weather = null }) {
   const hour = jstHour(now);
   const phase = phaseOf(hour);
   const kind = weather?.day === jstDay(now) ? weather.kind : null;
-  const daylight = typeof lux === "number" && Number.isFinite(lux)
-    ? Math.min(Math.max((lux - DIM_LUX) / (BRIGHT_LUX - DIM_LUX), 0), 1)
-    : 1;
+  const daylight = daylightOf(lux, kind);
   return {
     phase,
     daylight,

@@ -106,6 +106,18 @@ const at = (h: number, m = 0) =>
     "夜は雲を出さず、雨は降らせる",
     !rainyNight.clouds && rainyNight.precipitation === "rain",
   );
+  assert(
+    "照度が分からない雨の日は、曇った空にする",
+    roomLook({ now: at(12), lux: null, weather: weatherOf("rain") })
+          .daylight === 0 &&
+      roomLook({ now: at(12), lux: null, weather: weatherOf("sunny") })
+          .daylight === 1,
+  );
+  assert(
+    "照度が分かれば、雨の日も照度で明るさを決める",
+    roomLook({ now: at(12), lux: BRIGHT_LUX, weather: weatherOf("rain") })
+      .daylight === 1,
+  );
   const sunny = roomLook({ now: at(12), weather: weatherOf("sunny") });
   assert(
     "晴れの日と天気が無い日は、何も出さない",
