@@ -506,6 +506,7 @@ async function refreshState() {
       lux: freshLux(data.latest_sensor),
       lastWateringAt: data.latest_watering?.created_at ?? null,
       lightToday: data.trends?.light_today ?? null,
+      weather: data.weather_today ?? null,
     });
     karami3d?.setRoomData(currentRoomData);
     karami3d?.setMood({

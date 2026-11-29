@@ -83,6 +83,61 @@ const at = (h: number, m = 0) =>
 }
 
 {
+  // 天気は、読んだ日（11/28 の朝）のデータとして渡す
+  const weatherOf = (weather: string | null) =>
+    roomDataFrom({ weather }, at(8)).weather;
+  const rainy = roomLook({ now: at(12), weather: weatherOf("rain") });
+  assert(
+    "雨の日は、雲を出して雨を降らせる",
+    rainy.clouds && rainy.precipitation === "rain",
+  );
+  const cloudy = roomLook({ now: at(12), weather: weatherOf("cloudy") });
+  assert(
+    "くもりの日は、雲だけで降らせない",
+    cloudy.clouds && cloudy.precipitation === null,
+  );
+  assert(
+    "雪の日は雪を降らせる",
+    roomLook({ now: at(12), weather: weatherOf("snow") }).precipitation ===
+      "snow",
+  );
+  const rainyNight = roomLook({ now: at(20), weather: weatherOf("rain") });
+  assert(
+    "夜は雲を出さず、雨は降らせる",
+    !rainyNight.clouds && rainyNight.precipitation === "rain",
+  );
+  const unknownLux = (weather: string) =>
+    roomLook({ now: at(12), lux: null, weather: weatherOf(weather) });
+  assert(
+    "照度が分からないくもり・雨・雪の日は、曇った空にして日だまりを出さない",
+    ["cloudy", "rain", "snow"].every((weather) =>
+      unknownLux(weather).daylight === 0 && unknownLux(weather).sunpatch === 0
+    ),
+  );
+  assert(
+    "照度が分からない晴れの日は、明るい空のまま",
+    unknownLux("sunny").daylight === 1,
+  );
+  assert(
+    "照度が分かれば、雨の日も照度で明るさを決める",
+    roomLook({ now: at(12), lux: BRIGHT_LUX, weather: weatherOf("rain") })
+      .daylight === 1,
+  );
+  const sunny = roomLook({ now: at(12), weather: weatherOf("sunny") });
+  assert(
+    "晴れの日と天気が無い日は、何も出さない",
+    !sunny.clouds && sunny.precipitation === null &&
+      roomLook({ now: at(12), weather: weatherOf(null) }).precipitation ===
+        null,
+  );
+  assert(
+    "読み直せないまま日付が変わったら、前の日の雨を降らせない",
+    roomLook({ now: at(24, 30), weather: weatherOf("rain") }).precipitation ===
+      null,
+  );
+}
+
+{
   const threeOClock = clockAngles(at(3));
   assert(
     "3時は、短い針が右（四分の一回り）で、長い針が真上",

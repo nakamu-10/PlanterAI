@@ -28,13 +28,22 @@ function phaseOf(hour) {
   return "day";
 }
 
-// lux が分からない（センサーの値が無い、気分を固定した練習など）ときは、明るい日として見せる
-export function roomLook({ now = Date.now(), lux = null }) {
+// 窓の明るさ（0〜1）。照度が分からない日は天気で決める。雨の日に、晴れの青い空の上に
+// 雨が降らないように
+function daylightOf(lux, kind) {
+  if (typeof lux === "number" && Number.isFinite(lux)) {
+    return Math.min(Math.max((lux - DIM_LUX) / (BRIGHT_LUX - DIM_LUX), 0), 1);
+  }
+  return ["cloudy", "rain", "snow"].includes(kind) ? 0 : 1;
+}
+
+// lux が分からない（センサーの値が無い、気分を固定した練習など）ときは、晴れなら明るい日として見せる。
+// weather は roomDataFrom の形で、読んだ日のうちだけ窓に出す
+export function roomLook({ now = Date.now(), lux = null, weather = null }) {
   const hour = jstHour(now);
   const phase = phaseOf(hour);
-  const daylight = typeof lux === "number" && Number.isFinite(lux)
-    ? Math.min(Math.max((lux - DIM_LUX) / (BRIGHT_LUX - DIM_LUX), 0), 1)
-    : 1;
+  const kind = weather?.day === jstDay(now) ? weather.kind : null;
+  const daylight = daylightOf(lux, kind);
   return {
     phase,
     daylight,
@@ -42,6 +51,9 @@ export function roomLook({ now = Date.now(), lux = null }) {
     sunpatch: phase === "day" ? daylight : 0,
     // ソファでくつろぐ時間（18〜22時）だけ点ける。ベッドで寝る時間は消す
     lamp: hour >= 18 && hour < 22,
+    // 雲は空が見える昼と夕方だけ。雨と雪は夜も降らせる
+    clouds: phase !== "night" && ["cloudy", "rain", "snow"].includes(kind),
+    precipitation: kind === "rain" || kind === "snow" ? kind : null,
   };
 }
 
@@ -61,7 +73,7 @@ export const WATERING_CAN_HOURS = 24;
 // 日照が目標に届いたことは、読んだ日（日本時間）として持つ。読み直せないまま日付が変わったら、
 // 前の日のタオルを残さないため
 export function roomDataFrom(
-  { lux = null, lastWateringAt = null, lightToday = null } = {},
+  { lux = null, lastWateringAt = null, lightToday = null, weather = null } = {},
   readAt = Date.now(),
 ) {
   const wateredAt = Date.parse(lastWateringAt ?? "");
@@ -70,6 +82,8 @@ export function roomDataFrom(
     lux,
     wateredAt: Number.isFinite(wateredAt) ? wateredAt : null,
     lightReachedDay: reached ? jstDay(readAt) : null,
+    // サーバーが返す今日の天気（sunny・cloudy・rain・snow）。日付が変わったら使わない
+    weather: weather ? { kind: weather, day: jstDay(readAt) } : null,
   };
 }
 
