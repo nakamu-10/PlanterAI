@@ -106,12 +106,17 @@ const at = (h: number, m = 0) =>
     "夜は雲を出さず、雨は降らせる",
     !rainyNight.clouds && rainyNight.precipitation === "rain",
   );
+  const unknownLux = (weather: string) =>
+    roomLook({ now: at(12), lux: null, weather: weatherOf(weather) });
   assert(
-    "照度が分からない雨の日は、曇った空にする",
-    roomLook({ now: at(12), lux: null, weather: weatherOf("rain") })
-          .daylight === 0 &&
-      roomLook({ now: at(12), lux: null, weather: weatherOf("sunny") })
-          .daylight === 1,
+    "照度が分からないくもり・雨・雪の日は、曇った空にして日だまりを出さない",
+    ["cloudy", "rain", "snow"].every((weather) =>
+      unknownLux(weather).daylight === 0 && unknownLux(weather).sunpatch === 0
+    ),
+  );
+  assert(
+    "照度が分からない晴れの日は、明るい空のまま",
+    unknownLux("sunny").daylight === 1,
   );
   assert(
     "照度が分かれば、雨の日も照度で明るさを決める",
