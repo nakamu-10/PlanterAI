@@ -90,6 +90,18 @@ assert(
   "にわか雪も雪",
   windowWeather(day(0, 85)) === "snow" && describeWeather(day(0, 86)) === "雪",
 );
+{
+  // 窓とセリフで、天気のコードの分け方を別々に書いているので、全部のコードでそろうか見る
+  const asWindow = { "雨": "rain", "雪": "snow", "くもり": "cloudy" };
+  const codes = Array.from({ length: 100 }, (_, code) => code);
+  assert(
+    "日が差さない日は、どのコードでも窓とセリフの天気がそろう",
+    codes.every((code) =>
+      windowWeather(day(0, code)) ===
+        asWindow[describeWeather(day(0, code)) as keyof typeof asWindow]
+    ),
+  );
+}
 assert(
   "雨でなく日が差さない日は、くもり",
   windowWeather(day(4.1, 3)) === "cloudy",
