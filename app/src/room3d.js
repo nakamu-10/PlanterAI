@@ -73,7 +73,49 @@ function mixColor(dull, clear, t) {
   }`;
 }
 
-function drawSky(ctx, { phase, daylight }) {
+function drawClouds(ctx) {
+  const { width: w, height: h } = ctx.canvas;
+  ctx.fillStyle = "rgba(235, 238, 242, 0.85)";
+  for (
+    const [x, y, r] of [[0.25, 0.25, 0.14], [0.4, 0.22, 0.18], [
+      0.75,
+      0.4,
+      0.16,
+    ]]
+  ) {
+    ctx.beginPath();
+    ctx.ellipse(w * x, h * y, w * r * 1.6, h * r, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// ガラスの上を流れる雨・雪の絵。上下につながるので、ずらし続けると降って見える
+function drawPrecipitation(ctx, kind) {
+  const { width: w, height: h } = ctx.canvas;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 40; i++) {
+    // 開くたびに模様が変わらないよう、乱数は使わない。縦は等しく並べ、横は黄金比ずつずらして
+    // 散らす（単純な掛け算の余りだと、斜めの帯に固まって見えた）
+    const x = ((i * 0.618034) % 1) * w;
+    const y = (i / 40) * h;
+    if (kind === "rain") {
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 2, y + 10);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+// 1秒に流れる量（ガラスの高さを 1 として）。雪は雨よりゆっくり
+const FALL_SPEED = { rain: 1.2, snow: 0.15 };
+
+function drawSky(ctx, { phase, daylight, clouds }) {
   const { width: w, height: h } = ctx.canvas;
   const { clear, dull } = SKY[phase];
   const gradient = ctx.createLinearGradient(0, 0, 0, h);
@@ -81,6 +123,7 @@ function drawSky(ctx, { phase, daylight }) {
   gradient.addColorStop(1, mixColor(dull[1], clear[1], daylight));
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, w, h);
+  if (clouds) drawClouds(ctx);
   if (phase !== "night") return;
   ctx.fillStyle = "#f5efcf";
   ctx.beginPath();
@@ -119,12 +162,38 @@ export function createRoomLook(room) {
   const minuteHand = find("dyn_clock_minute");
   const wateringCan = find("dyn_prop_wateringcan");
   const towel = find("dyn_prop_towel");
+  // 雨・雪はガラスと同じ形の面を手前に重ねて描く（ガラスの材質は薄く透けるので、絵を貼ると見えない）
+  const fallCanvas = document.createElement("canvas");
+  // ガラス（横 1.2m・縦 0.9m）と同じ比にする。比が違うと、雪の粒が横に伸びる
+  fallCanvas.width = 128;
+  fallCanvas.height = 96;
+  const fallTexture = new THREE.CanvasTexture(fallCanvas);
+  fallTexture.flipY = false;
+  fallTexture.wrapT = THREE.RepeatWrapping;
+  const glass = find("dyn_glass");
+  const fall = new THREE.Mesh(
+    glass.geometry,
+    new THREE.MeshBasicMaterial({
+      map: fallTexture,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    }),
+  );
+  fall.visible = false;
+  glass.add(fall);
   let drawn = "";
 
   return {
     // data は room.logic.js の roomDataFrom の形
-    update(now, { lux = null, wateredAt = null, lightReachedDay = null } = {}) {
-      const look = roomLook({ now, lux });
+    update(
+      now,
+      { lux = null, wateredAt = null, lightReachedDay = null, weather = null } =
+        {},
+    ) {
+      const look = roomLook({ now, lux, weather });
       // 子の注ぎ口も、じょうろと一緒に出し入れされる
       const props = propsShown({ now, wateredAt, lightReachedDay });
       wateringCan.visible = props.wateringCan;
@@ -132,7 +201,7 @@ export function createRoomLook(room) {
       // 照度の細かな揺れで毎回描き直さないよう、明るさは 10 段階に丸めて比べる
       const key = `${look.phase}:${
         Math.round(look.daylight * 10)
-      }:${look.lamp}`;
+      }:${look.lamp}:${look.clouds}:${look.precipitation}`;
       if (key !== drawn) {
         drawn = key;
         drawSky(canvas.getContext("2d"), look);
@@ -141,6 +210,16 @@ export function createRoomLook(room) {
         sunpatch.material.opacity = sunOpacity * look.sunpatch;
         shade.emissive.copy(look.lamp ? LAMP_GLOW : new THREE.Color(0));
         shade.emissiveIntensity = look.lamp ? 1 : 0;
+        fall.visible = look.precipitation !== null;
+        if (fall.visible) {
+          drawPrecipitation(fallCanvas.getContext("2d"), look.precipitation);
+          fallTexture.needsUpdate = true;
+        }
+      }
+      // 絵の上が窓の上（flipY を切っている）なので、ずらす量を減らしていくと下へ流れる
+      if (fall.visible) {
+        fallTexture.offset.y =
+          -((now / 1000 * FALL_SPEED[look.precipitation]) % 1);
       }
       // 壁から部屋の中へ向く軸（+z）で回す。部屋から見て時計回りなので負の向き
       const angles = clockAngles(now);
