@@ -32,7 +32,7 @@
 - センサースティック（#186）の試作 v0.1 を、12/8 に JLCPCB へ注文した。2層の
   40×100 mm の基板を5枚、うち2枚は部品の実装つき（ADR 0022）。発送予定は
   12/12。回路・基板・ケースのファイルはリポジトリの外（中村の PC の
-  `PlanterAI-stake/`）に置き、公開しない
+  `PlanterAI-files/stake/`）に置き、公開しない
 - サイトとアプリは Vercel（中村のチーム planter-ai）で GitHub とつないだ。本番は
   https://planterai.vercel.app/ 。main へのマージで本番に、PR
   ごとにプレビューが出る
@@ -110,11 +110,12 @@
     24時間、タオルは今日の日照が目標に届いた日だけ出す。飾りの台は3つになった
   - 天気（`weather_today`）は、日が差さなかった日だけ雨・雪・くもりにする。
     くもり以上の日は空に雲、雨と雪はガラスの上に降る（夜も）
-- 部屋の .blend と焼き込みのスクリプトは、リポジトリの外の `PlanterAI-room/`。
-  焼き込み（約8分）は Claude Code の中で流すと、メモリの見張りに止められる。
-  `bake_tall.cmd`（出力先 `out_tall`）を別のウィンドウ（`cmd.exe //c start`）で
-  流す。`bake_extend.cmd` は壁を高くする前のもの
-- 焼かずに書き出しだけをやり直すときは、`PlanterAI-room/` に移ってから次を
+- 部屋の .blend と焼き込みのスクリプトは、リポジトリの外の
+  `PlanterAI-files/room/`。 焼き込み（約8分）は Claude Code
+  の中で流すと、メモリの見張りに止められる。 `bake_tall.cmd`（出力先
+  `out_tall`）を別のウィンドウ（`cmd.exe //c start`）で 流す。`bake_extend.cmd`
+  は壁を高くする前のもの
+- 焼かずに書き出しだけをやり直すときは、`PlanterAI-files/room/` に移ってから次を
   直接流す（数十秒）。`bake_tall.cmd` は出力先 `out_tall` だけを決め打ちで
   渡すので、`reuse` を付けられない。出力先には、前回焼いた `static_lightmap.png`
   と `static_outside_lightmap.png`（今は `out_tall/`。`out_extend/` は壁を高く
@@ -177,8 +178,9 @@ Docs「PlanterAI 開発計画」）にある。公開リポジトリには書か
 - 積み重ねた PR は、下の PR をマージする前に、上の PR の行き先を main に
   変える。下のブランチを消すと、上の PR が閉じられる（11/29、#181）
 
-- 部屋は `PlanterAI-room/build_room.py` で一から作れる（今の `room.blend` と、
-  物の名前・大きさ・位置まで同じになるのを 11/27 に確かめた）。形を変えるときは
+- 部屋は `PlanterAI-files/room/build_room.py` で一から作れる（今の `room.blend`
+  と、 物の名前・大きさ・位置まで同じになるのを 11/27
+  に確かめた）。形を変えるときは
   スクリプトを直し、`blender -b --factory-startup` で流して保存してから焼く
 - iPhone の画面写真の不具合は、直す前に、写真の上の位置と原因の位置が合うかを
   確かめる。11/27 に、Safari の帯の下の端を壁の上の端と取り違えた（#171）
@@ -326,7 +328,7 @@ Docs「PlanterAI 開発計画」）にある。公開リポジトリには書か
   921600bps で画面とログを包んで送るので、普通のシリアルモニタ（115200）
   では読めない
 - アバターの画像（背景透過の PNG、高さ 2400px）を3体分、Blender
-  で描き出した。リポジトリの外の `PlanterAI-avatars/` に置いてある
+  で描き出した。リポジトリの外の `PlanterAI-files/avatars/` に置いてある
 - サボ太郎の水やりのデモ動画を編集した（35秒、`Downloads/デモ_編集.mp4`、
   リポジトリの外）。口頭で説明する前提で、字幕は入れていない。途中の
   静止画面のアプリは、仮の app-public を立てて元の動画と同じ状態にして撮った
