@@ -141,8 +141,11 @@ void loop() {
   }
   int ecForward, ecReverse;
   readEc(ecForward, ecReverse);
-  Serial.printf("adc mV: ntc=%d moist_off=%d moist_on=%d\n", analogReadMilliVolts(PIN_NTC_SENSE),
-                analogReadMilliVolts(PIN_MOIST_SENSE), readMoistureMv());
+  // 引数の評価順は決まっていないので、駆動の前に測る moist_off を先に読む
+  int ntcMv = analogReadMilliVolts(PIN_NTC_SENSE);
+  int moistOffMv = analogReadMilliVolts(PIN_MOIST_SENSE);
+  int moistOnMv = readMoistureMv();
+  Serial.printf("adc mV: ntc=%d moist_off=%d moist_on=%d\n", ntcMv, moistOffMv, moistOnMv);
   Serial.printf("ec mV: forward=%d reverse=%d\n", ecForward, ecReverse);
   Serial.printf("boot button: %s\n", digitalRead(PIN_BOOT) ? "released" : "pressed");
   delay(2000);
