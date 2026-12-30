@@ -31,6 +31,11 @@ constexpr int MOIST_WATER_MV = 1971;
 // これより低いのは土の湿りではなく回路の故障
 constexpr int MOIST_FAULT_MV = 500;
 
+// これより高いのは NTC の断線（約 -14℃ より下の値になる）
+constexpr int NTC_OPEN_MV = 2800;
+// 直射日光の上限。非直線の補正は明るい側で急に大きくなり、サーバーの上限も超える
+constexpr float LUX_MAX = 120000.0f;
+
 constexpr unsigned long PRINT_INTERVAL_MS = 2000;
 constexpr unsigned long POST_INTERVAL_MS = 600UL * 1000;
 constexpr unsigned long WIFI_RETRY_MS = 30UL * 1000;
@@ -45,7 +50,7 @@ extern const uint8_t caBundleEnd[] asm("_binary_x509_crt_bundle_end");
 struct Reading {
   bool hasAir, hasLux;
   float celsius, humidity, lux, soilCelsius;
-  int moistOffMv, moistOnMv, ecForwardMv, ecReverseMv;
+  int ntcMv, moistOffMv, moistOnMv, ecForwardMv, ecReverseMv;
 };
 
 NetworkClientSecure netClient;
@@ -67,7 +72,8 @@ bool readSht40(float &celsius, float &humidity) {
   float rawT = (buf[0] << 8) | buf[1];
   float rawH = (buf[3] << 8) | buf[4];
   celsius = -45 + 175 * rawT / 65535;
-  humidity = constrain(-6 + 125 * rawH / 65535, 0.0f, 100.0f);
+  // サーバーはちょうど 0% と 100% を故障とみなし、気温も捨てる
+  humidity = constrain(-6 + 125 * rawH / 65535, 0.1f, 99.9f);
   return true;
 }
 
@@ -99,6 +105,7 @@ bool readLux(float &lux) {
   if (!readVeml(0x04, counts)) return false;
   float x = counts * 2.1504f;
   lux = (((6.0135e-13f * x - 9.3924e-9f) * x + 8.1488e-5f) * x + 1.0023f) * x;
+  lux = min(lux, LUX_MAX);
   return true;
 }
 
@@ -149,7 +156,8 @@ Reading readSensors() {
   r.hasAir = readSht40(r.celsius, r.humidity);
   r.hasLux = readLux(r.lux);
   readEc(r.ecForwardMv, r.ecReverseMv);
-  r.soilCelsius = ntcCelsius(analogReadMilliVolts(PIN_NTC_SENSE));
+  r.ntcMv = analogReadMilliVolts(PIN_NTC_SENSE);
+  r.soilCelsius = ntcCelsius(r.ntcMv);
   r.moistOffMv = analogReadMilliVolts(PIN_MOIST_SENSE);
   r.moistOnMv = readMoistureMv();
   return r;
@@ -187,7 +195,7 @@ void postReading(const Reading &r) {
     snprintf(air, sizeof(air), ",\"temp\":%.1f,\"humidity\":%.1f", r.celsius, r.humidity);
   }
   char soil[24] = "";
-  if (r.soilCelsius > -40 && r.soilCelsius < 85) {
+  if (r.ntcMv < NTC_OPEN_MV && r.soilCelsius < 85) {
     snprintf(soil, sizeof(soil), ",\"soil_temp\":%.1f", r.soilCelsius);
   }
   char payload[160];
