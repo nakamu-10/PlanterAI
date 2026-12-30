@@ -195,7 +195,7 @@ void postReading(const Reading &r) {
     snprintf(air, sizeof(air), ",\"temp\":%.1f,\"humidity\":%.1f", r.celsius, r.humidity);
   }
   char soil[24] = "";
-  if (r.ntcMv < NTC_OPEN_MV && r.soilCelsius < 85) {
+  if (r.ntcMv < NTC_OPEN_MV && r.soilCelsius > -40 && r.soilCelsius < 85) {
     snprintf(soil, sizeof(soil), ",\"soil_temp\":%.1f", r.soilCelsius);
   }
   char payload[160];
