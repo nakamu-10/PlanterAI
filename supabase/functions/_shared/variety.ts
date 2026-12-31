@@ -17,8 +17,7 @@ export const RECENT_MESSAGES_COMPARED = 20;
 // 仮の値。言い換えただけの2文は約0.6、別の話は0.1未満だった
 export const SIMILARITY_LIMIT = 0.4;
 const MAX_ATTEMPTS = 3;
-// Supabase の無料枠は150秒で関数を止める。状態の変化と日照の通知が続けて
-// 動いても収まり、通知の枠を取り直せる2分よりも短くする
+// LINE への送信（最大18秒）などを足しても、通知の枠を取り直せる2分より短くする
 const BUDGET_MS = 55_000;
 const ATTEMPT_TIMEOUT_MS = 25_000;
 const MIN_REMAINING_MS = 10_000;

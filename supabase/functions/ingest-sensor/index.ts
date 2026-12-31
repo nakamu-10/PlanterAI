@@ -477,10 +477,8 @@ Deno.serve(async (req: Request) => {
     };
 
     // セリフの生成は1分近くかかることがある。ESP32 は20秒しか待たないので、先に応答する
-    EdgeRuntime.waitUntil((async () => {
-      if (willNotify) await notify();
-      await checkDailyLight();
-    })());
+    // 2つの通知が続くと、関数が止まる150秒を超えうるので、日照の判定は次の回に回す
+    EdgeRuntime.waitUntil(willNotify ? notify() : checkDailyLight());
 
     return json({
       ok: true,
