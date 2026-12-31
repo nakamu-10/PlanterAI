@@ -10,7 +10,7 @@
 ## 今の状態
 
 - 本番の Supabase は、自動デプロイ（GitHub Actions の `supabase-deploy`、ADR
-  0011）で main（3f4a193、#209 まで）を入れた（12/31。Edge Functions 7つ、
+  0011）で main（099c935、#212 まで）を入れた（12/31。Edge Functions 7つ、
   migration は `20261231000000_conversation_angle`）。main に `supabase/`
   の変更が入ると Summary を出して止まり、承認者が `production`
   を承認すると入る。期限切れだった GitHub の secret `SUPABASE_ACCESS_TOKEN` は
@@ -67,7 +67,7 @@
 - LINE の返答は Gemini（`gemini-3.6-flash`）が生成している。11/17 から 503
   （Google 側の混雑）と時間切れで定型文が増えた（11/18 は 7件中5件）。503・429
   のときは `gemini-3.5-flash-lite` で作り直すようにした（ADR 0015、#126、11/20
-  に入れた）。時間切れには効かないので、続くなら直し方を決める（#135）
+  に入れた）。時間切れは、ADR 0028 で予備のモデルでの作り直しを足した（#135）
 - 本番の pg_cron と pg_net は 11/6 夜に有効にした（それまで無く、週のまとめは
   一度も自動で動いていなかった）。ジョブは `x-cron-key` を Vault の
   `cron_secret` から読む（関数の `CRON_SECRET` と同じ値）。登録済みは
