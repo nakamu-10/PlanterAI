@@ -43,6 +43,10 @@ export interface AngleContext {
   recentAngles: (string | null)[];
 }
 
+// 指示しても言うことがある、センサーで分からない見た目の言葉
+const UNSEEN_LOOKS =
+  /丸ま|まるま|しおれ|しなび|しなしな|パリパリ|ぱりぱり|カピカピ|かぴかぴ|カサカサ|かさかさ|葉先/;
+
 function timeOfDay(now: Date): string {
   const hour = (now.getUTCHours() + 9) % 24;
   if (hour >= 5 && hour < 11) return "朝";
@@ -154,10 +158,11 @@ export async function generateDistinct(
     }
     // 指示しても葉の話をすることがある
     if (
-      opts.plantProfile === "cactus" &&
-      message.replace(/言葉|紅葉/g, "").includes("葉")
+      UNSEEN_LOOKS.test(message) ||
+      (opts.plantProfile === "cactus" &&
+        message.replace(/言葉|紅葉/g, "").includes("葉"))
     ) {
-      console.warn(`[variety] 葉の話を捨てました: ${message}`);
+      console.warn(`[variety] 葉や見た目の話を捨てました: ${message}`);
       continue;
     }
     const score = Math.max(

@@ -371,7 +371,6 @@ Deno.serve(async (req: Request) => {
           message = fallbackMessage(
             state.complaint,
             state.emotion,
-            device.plant_profile,
           );
         }
         const llmMs = Date.now() - startedAt;

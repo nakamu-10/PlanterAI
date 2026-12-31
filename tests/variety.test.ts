@@ -82,6 +82,23 @@ assert(
     .instruction === "",
 );
 
+assert(
+  "水やりの直後でも、水分不足でなければ急かす",
+  chooseAngle({
+    ...context,
+    urgency: "high",
+    justWatered: true,
+    complaint: "温度低すぎ",
+  }).instruction.includes("急いでいる"),
+);
+assert(
+  "センサーで分からない見た目を言う文は捨てる",
+  await generateDistinct(
+    fake(["葉っぱが丸まっちゃうの。", "のどがかわいたの。"]).generate,
+    { recent: [], plantProfile: "calathea", budgetMs: 12_000 },
+  ) === "のどがかわいたの。",
+);
+
 const cold =
   "2時間前にも言ったけどやっぱりお部屋が寒いの。あたたかいところに置いてほしいな。";
 const coldAgain =

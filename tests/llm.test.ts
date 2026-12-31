@@ -285,11 +285,15 @@ console.log("--- 言い回し ---");
   });
   // 例の文を渡すと「3時間前にも言ったけど」が何通も続いた
   assert("前にも頼んだという例を渡さない", !prompt.includes("前にも"));
-  assert("サボテンの指示に葉の言葉を入れない", !prompt.includes("葉先"));
+  assert("空気の乾燥を、葉の様子で言わせない", !prompt.includes("葉先"));
   assert(
-    "サボテンの定型文に葉の言葉を入れない",
+    "センサーで分からない見た目を言わせない",
+    prompt.includes("センサーでは分からないので言わないでください"),
+  );
+  assert(
+    "湿度の定型文に葉の言葉を入れない",
     (["不満", "苛立ち"] as Emotion[]).every((e) =>
-      !fallbackMessage("湿度低すぎ", e, "cactus").includes("葉")
+      !fallbackMessage("湿度低すぎ", e).includes("葉")
     ),
   );
 }

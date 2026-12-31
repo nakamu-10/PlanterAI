@@ -438,11 +438,11 @@ console.log("--- 不調の注意 ---");
   assert(
     "セリフと同じ注意を、指示の最後に入れる",
     dryAir.trimEnd().endsWith(
-      complaintCaution("湿度低すぎ", "calathea").trim(),
+      complaintCaution("湿度低すぎ").trim(),
     ),
   );
   assert(
-    "サボテンの日記には、葉の言葉を入れない",
+    "日記の指示に、葉の様子の例を入れない",
     !buildDiaryPrompt({
       plantName: "サボ太郎",
       plantKind: "サボテン",

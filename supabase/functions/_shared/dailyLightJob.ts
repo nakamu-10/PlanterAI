@@ -218,7 +218,6 @@ export async function runDailyLightCheck(
     message = dimDay ? DIM_DAY_FALLBACK : fallbackMessage(
       state.complaint,
       state.emotion,
-      device.plant_profile,
     );
   }
   const llmMs = Date.now() - startedAt;
