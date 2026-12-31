@@ -442,6 +442,19 @@ console.log("--- 不調の注意 ---");
     ),
   );
   assert(
+    "サボテンの日記には、葉の言葉を入れない",
+    !buildDiaryPrompt({
+      plantName: "サボ太郎",
+      plantKind: "サボテン",
+      characterId: "genki",
+      picture: "hinatabokko",
+      stats: stats({
+        top_complaint: { complaint: "湿度低すぎ", share: 0.68 },
+      }),
+      recentBodies: [],
+    }).includes("葉先"),
+  );
+  assert(
     "短い不調は書かないので、注意も入れない",
     !promptFor("湿度低すぎ", 0.1).includes("土の水やりの話ではありません"),
   );
