@@ -1,6 +1,6 @@
 // dailyLightJob.ts — 日照不足判定の実行（Supabase I/O + 通知）
 //
-// ingest-sensor から毎サイクル呼ばれるが、予告の14時台と20時以降の締め以外は
+// ingest-sensor が状態の変化を通知しない回に呼ばれるが、予告の14時台と20時以降の締め以外は
 // DBを一切叩かずに即returnする。実質的なコストは日に数回だけ。
 
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";

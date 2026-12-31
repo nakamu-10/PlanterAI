@@ -1,5 +1,5 @@
 // 今日の天気を daily_weather に覚えておく（Open-Meteo の予報）。
-// ingest-sensor から毎サイクル呼び、0時と12時の枠ごとに1回だけ取り直す。
+// ingest-sensor が状態の変化を通知しない回に呼び、0時と12時の枠ごとに1回だけ取り直す。
 // 取りそこねても、前の枠の予報が残っていればそれを使う。
 
 import type { SupabaseClient } from "jsr:@supabase/supabase-js@2";

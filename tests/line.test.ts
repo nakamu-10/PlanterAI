@@ -1,6 +1,9 @@
 // LINE に送れなくても、セリフを記録できるように理由を返す処理の検証
 // 実行: npx tsx tests/line.test.ts
-import { pushIfLinked } from "../supabase/functions/_shared/line.ts";
+import {
+  pushIfLinked,
+  showLoading,
+} from "../supabase/functions/_shared/line.ts";
 
 let pass = 0;
 let fail = 0;
@@ -26,6 +29,7 @@ globalThis.fetch = (() => {
   return Promise.resolve(new Response("quota", { status }));
 }) as typeof fetch;
 console.error = () => {};
+console.warn = () => {};
 
 console.log("--- LINE と結んでいない鉢 ---");
 assert("送らずに null", (await pushIfLinked(null, "のどかわいた")) === null);
@@ -41,6 +45,12 @@ assert(
   "例外にせず、理由を返す",
   error !== null && error.includes("400"),
   String(error),
+);
+
+console.log("--- 入力中の表示 ---");
+assert(
+  "出せなくても例外にしない",
+  await showLoading("U1").then(() => true, () => false),
 );
 
 console.log(`\n結果: ${pass} passed, ${fail} failed`);

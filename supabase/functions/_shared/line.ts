@@ -117,3 +117,24 @@ export async function replyLineMessage(
     throw new Error(`LINE返信エラー: HTTP ${res.status} — ${body}`);
   }
 }
+
+const LINE_LOADING_URL = "https://api.line.me/v2/bot/chat/loading/start";
+
+// 返事を待つ間の表示を出す。返事が届くと消える。1対1のトークでだけ使える。
+// 出せなくても返事はできるので、例外にしない
+export async function showLoading(userId: string): Promise<void> {
+  try {
+    const res = await fetch(LINE_LOADING_URL, {
+      method: "POST",
+      signal: AbortSignal.timeout(LINE_TIMEOUT_MS),
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${Deno.env.get("LINE_CHANNEL_ACCESS_TOKEN")}`,
+      },
+      body: JSON.stringify({ chatId: userId, loadingSeconds: 60 }),
+    });
+    if (!res.ok) throw new LineHttpError(res.status, await res.text());
+  } catch (err) {
+    console.warn("LINE の入力中の表示を出せませんでした:", err);
+  }
+}
