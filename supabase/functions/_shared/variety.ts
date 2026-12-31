@@ -72,7 +72,9 @@ export function chooseAngle(
   random: () => number = Math.random,
 ): { angle: Angle; instruction: string } {
   const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)];
-  const recent = context.recentAngles.slice(0, RECENT_ANGLES_EXCLUDED);
+  // 返事や定型文の行は切り口が無いので、数に入れない
+  const recent = context.recentAngles.filter(Boolean)
+    .slice(0, RECENT_ANGLES_EXCLUDED);
   const hints = angleHints(context);
   const angle = pick(
     (Object.keys(hints) as Angle[]).filter((key) =>

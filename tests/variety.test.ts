@@ -53,6 +53,10 @@ assert(
     "question,species",
 );
 assert(
+  "切り口の無い行は、直近に数えない",
+  !angles({ recentAngles: [null, null, "body"] }).has("body"),
+);
+assert(
   "サボテンには葉の特徴を渡さない",
   all({}).every((r) => !r.instruction.includes("葉")),
 );

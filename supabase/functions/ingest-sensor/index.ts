@@ -325,9 +325,7 @@ Deno.serve(async (req: Request) => {
           daysSinceWatering: lastWateredAt
             ? Math.floor((Date.now() - Date.parse(lastWateredAt)) / 86_400_000)
             : null,
-          // 返事や定型文の行は切り口が無いので、数に入れない
-          recentAngles: (plantRows.data ?? []).map((row) => row.angle)
-            .filter(Boolean),
+          recentAngles: (plantRows.data ?? []).map((row) => row.angle),
         });
 
         const prompt = buildPrompt({
