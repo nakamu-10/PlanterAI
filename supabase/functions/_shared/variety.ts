@@ -17,6 +17,11 @@ export const RECENT_MESSAGES_COMPARED = 20;
 // 仮の値。言い換えただけの2文は約0.6、別の話は0.1未満だった
 export const SIMILARITY_LIMIT = 0.4;
 const MAX_ATTEMPTS = 3;
+// Supabase の無料枠は150秒で関数を止める。状態の変化と日照の通知が続けて
+// 動いても収まり、通知の枠を取り直せる2分よりも短くする
+const BUDGET_MS = 55_000;
+const ATTEMPT_TIMEOUT_MS = 25_000;
+const MIN_REMAINING_MS = 10_000;
 
 const WEATHER_WORDS: Record<WindowWeather, string> = {
   sunny: "晴れ",
@@ -126,35 +131,34 @@ export function similarity(a: string, b: string): number {
 }
 
 /**
- * 最近のセリフに似ていない文を作る。ESP32 が応答を待っているので、
- * 全部の試行を budgetMs に収める。作り直しには残り時間の半分を渡す
- * （generateMessage の中の再試行が同じ時間を使うため）
+ * 最近のセリフに似ていない文を作る。時間切れなどで失敗しても、時間が残って
+ * いれば作り直す。generateMessage の中の再試行が同じ時間を使うので、
+ * 1回に渡すのは残り時間の半分まで
  */
 export async function generateDistinct(
   generate: (timeoutMs: number) => Promise<string>,
   opts: {
     recent: string[];
     plantProfile: string;
-    budgetMs: number;
     now?: () => number;
   },
 ): Promise<string> {
   const now = opts.now ?? Date.now;
   const startedAt = now();
   const candidates: { message: string; score: number }[] = [];
+  let lastError: unknown = new Error("使えるセリフを作れませんでした");
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const elapsed = now() - startedAt;
-    if (attempt > 0 && elapsed > opts.budgetMs / 2) break;
+    const remaining = BUDGET_MS - (now() - startedAt);
+    if (remaining < MIN_REMAINING_MS) break;
     let message: string;
     try {
       message = await generate(
-        attempt === 0
-          ? opts.budgetMs
-          : Math.floor((opts.budgetMs - elapsed) / 2),
+        Math.min(ATTEMPT_TIMEOUT_MS, Math.floor(remaining / 2)),
       );
     } catch (error) {
-      if (candidates.length === 0) throw error;
-      break;
+      console.warn(`[variety] ${attempt + 1}回目の生成に失敗:`, error);
+      lastError = error;
+      continue;
     }
     // 指示しても葉の話をすることがある
     if (
@@ -173,6 +177,6 @@ export async function generateDistinct(
     candidates.push({ message, score });
   }
   const best = candidates.sort((a, b) => a.score - b.score)[0];
-  if (!best) throw new Error("使えるセリフを作れませんでした");
+  if (!best) throw lastError;
   return best.message;
 }

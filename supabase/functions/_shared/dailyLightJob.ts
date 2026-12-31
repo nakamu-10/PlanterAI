@@ -215,7 +215,7 @@ export async function runDailyLightCheck(
           await generateMessage(prompt, "batch", { timeoutMs }),
           60,
         ),
-      { recent: [], plantProfile: device.plant_profile, budgetMs: 30_000 },
+      { recent: [], plantProfile: device.plant_profile },
     );
   } catch (e) {
     console.error(
