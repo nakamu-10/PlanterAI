@@ -313,7 +313,11 @@ Deno.serve(async (req: Request) => {
           );
           source = "fallback";
           finishReason = describeLlmFailure(genErr);
-          message = fallbackMessage(state.complaint, state.emotion);
+          message = fallbackMessage(
+            state.complaint,
+            state.emotion,
+            device.plant_profile,
+          );
         }
         const llmMs = Date.now() - startedAt;
         // LINE に届かなくても、セリフは下で記録し、アプリの吹き出しに出す。

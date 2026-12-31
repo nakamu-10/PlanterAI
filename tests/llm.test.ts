@@ -267,6 +267,33 @@ console.log("--- プロンプト ---");
   );
 }
 
+console.log("--- 言い回し ---");
+{
+  const prompt = buildPrompt({
+    plantName: "サボ太郎",
+    plantProfile: "cactus",
+    characterId: "genki",
+    state: {
+      emotion: "不満" as Emotion,
+      complaint: "湿度低すぎ",
+      urgency: "low",
+      duration_hours: 3,
+      duration_label: "3時間",
+    } as Parameters<typeof buildPrompt>[0]["state"],
+    recentConversation: [],
+    relationshipSummary: null,
+  });
+  // 例の文を渡すと「3時間前にも言ったけど」が何通も続いた
+  assert("前にも頼んだという例を渡さない", !prompt.includes("前にも"));
+  assert("サボテンの指示に葉の言葉を入れない", !prompt.includes("葉先"));
+  assert(
+    "サボテンの定型文に葉の言葉を入れない",
+    (["不満", "苛立ち"] as Emotion[]).every((e) =>
+      !fallbackMessage("湿度低すぎ", e, "cactus").includes("葉")
+    ),
+  );
+}
+
 console.log("--- 週のまとめを作るか ---");
 assert(
   "飼い主の発言があれば作る",
