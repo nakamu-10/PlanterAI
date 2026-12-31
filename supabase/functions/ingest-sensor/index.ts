@@ -317,8 +317,9 @@ Deno.serve(async (req: Request) => {
           );
         }
         const lastWateredAt = lastWateringRows.data?.[0]?.created_at;
-        const { angle, instruction } = chooseAngle({
+        const choice = chooseAngle({
           complaint: state.complaint,
+          urgency: state.urgency,
           plantProfile: device.plant_profile,
           now: new Date(),
           weather,
@@ -336,7 +337,7 @@ Deno.serve(async (req: Request) => {
           recentConversation: (convoRows ?? []) as ConversationEntry[],
           relationshipSummary: summaryRows?.[0]?.summary ?? null,
           justWatered: recentlyWatered || watering !== null,
-          angleInstruction: instruction,
+          angleInstruction: choice?.instruction,
         });
 
         // 遷移通知は即時性が高いので interactive（思考は minimal で最速寄り）。
@@ -404,7 +405,7 @@ Deno.serve(async (req: Request) => {
           source,
           finish_reason: finishReason,
           llm_ms: llmMs,
-          angle: source === "llm" ? angle : null,
+          angle: source === "llm" ? choice?.angle ?? null : null,
         });
         if (convoInsertError) {
           // LINE送信済みなので再送はせず、状態ログの保存を優先する。

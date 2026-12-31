@@ -1,6 +1,6 @@
 // 同じ訴えでも似たセリフが続かないように、話の入り方を変え、似た文は作り直す
 
-import { Complaint } from "./emotionTable.ts";
+import { Complaint, Urgency } from "./emotionTable.ts";
 import { WindowWeather } from "./weather.ts";
 
 export type Angle =
@@ -34,6 +34,7 @@ const SPECIES_WORDS: Record<string, string> = {
 
 export interface AngleContext {
   complaint: Complaint | null;
+  urgency: Urgency;
   plantProfile: string;
   now: Date;
   weather: WindowWeather | null;
@@ -70,7 +71,9 @@ function angleHints(context: AngleContext): Record<Angle, string | null> {
 export function chooseAngle(
   context: AngleContext,
   random: () => number = Math.random,
-): { angle: Angle; instruction: string } {
+): { angle: Angle; instruction: string } | null {
+  // 危険なときは、天気の話や質問を挟まず用件を伝える
+  if (context.urgency === "high") return null;
   const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)];
   // 返事や定型文の行は切り口が無いので、数に入れない
   const recent = context.recentAngles.filter(Boolean)
