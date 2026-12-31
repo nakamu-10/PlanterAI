@@ -10,11 +10,11 @@
 ## 今の状態
 
 - 本番の Supabase は、自動デプロイ（GitHub Actions の `supabase-deploy`、ADR
-  0011）で main（b45341b、#182 まで）を入れた（11/29。migration なし、Edge
-  Functions 7つ）。#182 で、アプリのデータに今日の天気（`weather_today`）が
-  入った。最後の migration は、11/11 9:40 に #103 と入れた
-  `20261110000000_daily_weather`。main に `supabase/` の変更が入ると Summary
-  を出して止まり、承認者が `production` を承認すると入る
+  0011）で main（bde74d4、#208 まで）を入れた（12/31。Edge Functions 7つ、
+  migration は `20261231000000_conversation_angle`）。main に `supabase/`
+  の変更が入ると Summary を出して止まり、承認者が `production`
+  を承認すると入る。期限切れだった GitHub の secret `SUPABASE_ACCESS_TOKEN` は
+  12/31 に入れ直した
 - LINE の無料プランの通数は、11/9 の時点で残り 168/200。LINE Official Account
   Manager の「グループ・複数人チャットへの参加を許可する」はオンにした
 - 関数の環境変数 `WEATHER_LATITUDE`・`WEATHER_LONGITUDE`
@@ -155,9 +155,12 @@
   から外した。レビューは CLAUDE.md の「レビュー（ひとりで開発している）」の
   とおりにする。`production` の承認者は中村だけにした（11/26）
 
-- 通知のセリフが似ないようにする変更（ADR 0026）を、`fix/notification-wording`
-  と `feat/notification-variety` に作った（12/31）。`conversation_logs.angle` の
-  migration がある。本番には入れていない
+- 通知のセリフが似ないようにする変更（ADR 0026、#207・#208）を 12/31
+  に本番へ入れた。緊急度が high のときは切り口を指示しない。本番で生成した
+  通知の文は、まだ見ていない。AI Studio の予備モデルに短くしたプロンプトで
+  5回ずつ試すと、「5時間前にもお願いしたのに」は直す前が5回、直した後が0回
+  だった。直した後も5回中4回が葉の話で、質問から始めた1回は「忘れてない？」と
+  少し責めていた
 
 ## 締め切り
 
@@ -174,10 +177,13 @@ Docs「PlanterAI 開発計画」）にある。
 
 12月：
 
-- [ ] 通知のセリフの2つのブランチを PR にして、順にマージする。入れたあと、
-      `conversation_logs` で似た文が減ったかを見る
+- [ ] 本番の通知が何通か届いたら、`conversation_logs` の `message` と `angle`
+      を見る。似た文が減ったか、葉の話や責める言い方が多くないか、定型文
+      （`source = fallback`）が続いていないかを確かめる。似ているとみなす値 0.4
+      は仮
 - [ ] 通知の回数と時間帯を直す（訴えの種類ごとに1日1回、夜中は送らない、昼は
-      頼まない一言。12/31 に相談した案で、まだ決めていない）
+      頼まない一言。悪化と high は別に送る。12/31
+      に相談した案で、まだ決めていない）
 
 - [ ] Gemini キーと LINE
       チャネルアクセストークンを再発行する（手元のノートに平文で控えていたため）。再発行したら、関数の環境変数も入れ直す
