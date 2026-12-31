@@ -437,7 +437,9 @@ console.log("--- 不調の注意 ---");
   );
   assert(
     "セリフと同じ注意を、指示の最後に入れる",
-    dryAir.trimEnd().endsWith(complaintCaution("湿度低すぎ").trim()),
+    dryAir.trimEnd().endsWith(
+      complaintCaution("湿度低すぎ", "calathea").trim(),
+    ),
   );
   assert(
     "短い不調は書かないので、注意も入れない",

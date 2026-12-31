@@ -215,9 +215,11 @@ export async function runDailyLightCheck(
     );
     source = "fallback";
     finishReason = describeLlmFailure(e);
-    message = dimDay
-      ? DIM_DAY_FALLBACK
-      : fallbackMessage(state.complaint, state.emotion);
+    message = dimDay ? DIM_DAY_FALLBACK : fallbackMessage(
+      state.complaint,
+      state.emotion,
+      device.plant_profile,
+    );
   }
   const llmMs = Date.now() - startedAt;
 
