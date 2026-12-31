@@ -1,5 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
+  type ConversationDevice,
   createReply,
   type Reply,
   saveExchange,
@@ -92,16 +93,25 @@ async function setEventStatus(
   if (error) throw error;
 }
 
-async function processEvent(event: LineEvent): Promise<void> {
+interface ReplyTarget {
+  device: ConversationDevice;
+  talkId: string;
+  replyToken: string;
+  plantText: string;
+  group: boolean;
+}
+
+// 返事をしないイベントなら null
+async function findReplyTarget(event: LineEvent): Promise<ReplyTarget | null> {
   // グループと鉢を結ぶのは SQL で行う（README の「家族のグループと結ぶ」）。
   // そのときに使うグループの ID を、ログで分かるようにしておく
   if (event.type === "join") {
     console.log("LINE のグループに招待されました:", talkIdOf(event.source));
-    return;
+    return null;
   }
   if (event.type !== "message" || event.message?.type !== "text") {
     console.log("非対応のイベント種別をスキップ:", event.type ?? "unknown");
-    return;
+    return null;
   }
 
   const talkId = talkIdOf(event.source);
@@ -118,19 +128,26 @@ async function processEvent(event: LineEvent): Promise<void> {
     .eq("line_user_id", talkId)
     .order("created_at", { ascending: true });
   if (deviceError) throw deviceError;
+  const group = isGroupTalk(event.source);
   const device = pickDevice(devices ?? [], userText, {
-    group: isGroupTalk(event.source),
+    group,
     mentioned: mentionsBot(event.message),
   });
   if (!device) {
     console.log("返事をする鉢のないLINEイベントをスキップしました");
-    return;
+    return null;
   }
 
   // 「@PlanterAI」は植物への言葉ではないので、Gemini にも記録にも渡さない
   const plantText = withoutBotMention(event.message) || userText;
+  return { device, talkId, replyToken, plantText, group };
+}
+
+async function sendReply(
+  { device, talkId, replyToken, plantText, group }: ReplyTarget,
+): Promise<void> {
   // 返信用のトークンは1分で切れるので、表示が出るのを待たずに返事を作り始める
-  if (!isGroupTalk(event.source)) showLoading(talkId);
+  if (!group) showLoading(talkId);
   let reply: Reply;
   try {
     reply = await createReply(supabase, device, plantText);
@@ -145,25 +162,16 @@ async function processEvent(event: LineEvent): Promise<void> {
   console.log(`[${device.id}] LINE返信を送信しました`);
 }
 
-async function processClaimedEvent(
-  eventId: string,
-  event: LineEvent,
-): Promise<void> {
-  let errorMessage: string | null = null;
-  try {
-    await processEvent(event);
-  } catch (err) {
-    console.error(`Webhookイベント ${eventId} の処理に失敗:`, err);
-    errorMessage = String(err);
-  }
+async function finishEvent(eventId: string, err?: unknown): Promise<void> {
+  if (err) console.error(`Webhookイベント ${eventId} の処理に失敗:`, err);
   try {
     await setEventStatus(
       eventId,
-      errorMessage === null ? "completed" : "failed",
-      errorMessage,
+      err ? "failed" : "completed",
+      err ? String(err) : null,
     );
-  } catch (err) {
-    console.error("Webhookイベントの状態を保存できませんでした:", err);
+  } catch (statusErr) {
+    console.error("Webhookイベントの状態を保存できませんでした:", statusErr);
   }
 }
 
@@ -204,19 +212,33 @@ Deno.serve(async (req: Request) => {
     }
 
     try {
-      if (await claimEvent(eventId)) {
-        tasks.push(processClaimedEvent(eventId, event));
-      } else {
+      if (!await claimEvent(eventId)) {
         console.log("処理済み、または処理中のイベントをスキップ:", eventId);
+        continue;
       }
     } catch (err) {
       failed = true;
       console.error(`Webhookイベント ${eventId} を受け取れませんでした:`, err);
+      continue;
+    }
+
+    // 鉢を探すところまでは応答の前に済ませ、失敗したら LINE に再送してもらう
+    try {
+      const target = await findReplyTarget(event);
+      tasks.push(
+        (target ? sendReply(target) : Promise.resolve()).then(
+          () => finishEvent(eventId),
+          (err) => finishEvent(eventId, err),
+        ),
+      );
+    } catch (err) {
+      failed = true;
+      await finishEvent(eventId, err);
     }
   }
   // 返事の生成は40秒かかることがあるので、先に LINE に応答する
   EdgeRuntime.waitUntil(Promise.all(tasks));
 
-  // 受け取れなかったイベントがあれば、LINE に再送してもらう。受け取ったものは再送でとばす
+  // 再送では、終わったイベントと返事を作っているイベントをとばす
   return new Response(failed ? "Retry" : "OK", { status: failed ? 500 : 200 });
 });

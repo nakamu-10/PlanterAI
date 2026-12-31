@@ -555,7 +555,8 @@ chatForm.addEventListener("submit", async (event) => {
   const text = chatInput.value.trim();
   if (!text) return;
   chatInput.value = "";
-  showBubble("……", 30_000);
+  // 返事は作り直しを入れて40秒ほどかかることがある
+  showBubble("……", 60_000);
   try {
     const data = await sendChatMessage(text);
     // 気分も渡し、気分が変わったら返事も古いセリフとして扱う（読み込み直したときと同じに）
