@@ -202,8 +202,6 @@ FaceParams cur;
 float blinkTimer = 0, blinkNext = 1800, blinkPhase = -1;
 float gazeX = 0, gazeY = 0, gazeTargetX = 0, gazeTargetY = 0;
 float gazeTimer = 0, gazeNext = 5000;
-// 終わりの時刻ではなく開始と長さで持つ。millis() は約49.7日で0に戻るため
-unsigned long speakStart = 0, speakDuration = 0;
 
 unsigned long lastPost = 0, lastFrame = 0;
 String serialBuf = "";
@@ -439,16 +437,6 @@ void applyResponse(JsonDocument& doc) {
     for (JsonVariant m : missing) Serial.printf("%s ", m.as<const char*>());
     Serial.println();
   }
-
-  // message の文字数ぶん口を動かす（設計書§8-①リップシンク）
-  const char* msg = doc["message"] | "";
-  if (strlen(msg) > 0) {
-    // UTF-8のバイト数ではなく文字数に近づけるため3で割る（日本語は1文字3バイト）
-    int chars = strlen(msg) / 3;
-    speakStart = millis();
-    speakDuration = (unsigned long)min(6000.0f, max(1200.0f, chars * 95.0f));
-    Serial.printf("メッセージ(%d文字相当): %s\n", chars, msg);
-  }
 }
 
 // ============================================================
@@ -483,8 +471,7 @@ void postReading() {
   http.begin(netClient, FUNCTION_URL);
   http.addHeader("Content-Type", "application/json");
   http.addHeader("x-device-key", DEVICE_KEY);
-  // 遷移時はサーバがGemini(セリフ生成)+LINE送信を呼ぶため応答が数秒〜十秒かかる。
-  // 既定5秒だと特に起動直後(必ず遷移)やコールドスタートで read Timeout になるので延長する。
+  // 既定の5秒だと、サーバーのコールドスタートで read Timeout になるので延長する。
   http.setConnectTimeout(10000);  // 接続確立まで
   http.setTimeout(20000);         // 応答読み取りまで(ms)
 
@@ -640,7 +627,7 @@ void drawBrow(int side, float hEff, float jitter, float bounce) {
   if (cur.brow > 0.5f) u8g2.drawLine(x1, y1 - 1, x2, y2 - 1);
 }
 
-void drawMouth(unsigned long nowMs, bool speaking, float jitter, float bounce) {
+void drawMouth(unsigned long nowMs, float jitter, float bounce) {
   const ComplaintPreset& C = CMP_TABLE[currentComplaint];
   float cx = 64 + gazeX * 0.35f + jitter;
   float cy = 50 + gazeY * 0.35f + bounce;
@@ -648,14 +635,6 @@ void drawMouth(unsigned long nowMs, bool speaking, float jitter, float bounce) {
 
   u8g2.setDrawColor(1);
 
-  if (speaking) {   // リップシンク
-    float s = fabsf(sinf(nowMs / 1000.0f * 8.0f * TWO_PI));
-    openV = 1 + s * 9;
-    w = max(14.0f, cur.mW);
-    u8g2.drawFilledEllipse((int)round(cx), (int)round(cy),
-                           (int)round(w / 2), (int)round(openV / 2));
-    return;
-  }
   if (C.rate > 0 && C.amp > 0) {   // 暑いときのハッハッ / 湿度の「はぁー」など
     float ph = sinf(nowMs / 1000.0f * C.rate * TWO_PI);
     openV = max(0.0f, openV + (ph > 0 ? ph : 0) * C.amp);
@@ -757,7 +736,6 @@ void drawFace(unsigned long nowMs, float dt) {
   const EmotionPreset&   P = EMO_TABLE[currentEmotion];
   const ComplaintPreset& C = CMP_TABLE[currentComplaint];
   float v = vitality();
-  bool speaking = nowMs - speakStart < speakDuration;
 
   // まばたき（照度スコアが低いほど頻度が下がる）
   float blinkMul = P.blinkMul * (1 + 1.8f * v) * (1 + (100 - lightScore) / 100.0f * 0.6f);
@@ -798,7 +776,7 @@ void drawFace(unsigned long nowMs, float dt) {
   drawEye(-1, hEff, jitter, bounce, v);
   drawEye( 1, hEff, jitter, bounce, v);
   if (cur.brow > 0.05f) { drawBrow(-1, hEff, jitter, bounce); drawBrow(1, hEff, jitter, bounce); }
-  drawMouth(nowMs, speaking, jitter, bounce);
+  drawMouth(nowMs, jitter, bounce);
   drawCheeks(min(1.0f, cur.crescent / 0.40f));   // 満足のとき /// のほっぺ
   drawIcon(C.icon, C.dir);
 }
