@@ -17,6 +17,7 @@ function assert(name: string, cond: boolean) {
 const context: AngleContext = {
   complaint: "水分不足",
   urgency: "medium",
+  justWatered: false,
   plantProfile: "cactus",
   now: new Date("2026-12-31T22:00:00Z"),
   weather: null,
@@ -28,7 +29,7 @@ const context: AngleContext = {
 const all = (overrides: Partial<AngleContext>) =>
   Array.from(
     { length: 60 },
-    (_, i) => chooseAngle({ ...context, ...overrides }, () => i / 60)!,
+    (_, i) => chooseAngle({ ...context, ...overrides }, () => i / 60),
   );
 const angles = (overrides: Partial<AngleContext>) =>
   new Set(all(overrides).map((result) => result.angle));
@@ -70,9 +71,15 @@ assert(
   all({ complaint: null }).every((r) => !r.instruction.includes("お願い")),
 );
 
+const danger = chooseAngle({ ...context, urgency: "high" });
 assert(
-  "危険なときは、切り口を指示しない",
-  chooseAngle({ ...context, urgency: "high" }) === null,
+  "危険なときは、切り口の代わりに急ぎの言い方を指示する",
+  danger.angle === null && danger.instruction.includes("急いでいる"),
+);
+assert(
+  "水やりの直後は、水分不足でも急かさない",
+  chooseAngle({ ...context, urgency: "high", justWatered: true })
+    .instruction === "",
 );
 
 const cold =

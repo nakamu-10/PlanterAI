@@ -238,15 +238,6 @@ console.log("--- プロンプト ---");
     "不調のときは「良くなった」と書かない",
     !buildPrompt(unwell).includes("良くなった"),
   );
-  const danger = {
-    ...unwell,
-    state: { ...unwell.state, urgency: "high" as const },
-  };
-  assert(
-    "危険なときだけ、急いでいると分かる言い方を指示する",
-    buildPrompt(danger).includes("急いでいる") &&
-      !buildPrompt(unwell).includes("急いでいる"),
-  );
   assert(
     "不調でも、水をもらった直後なら書く",
     buildPrompt({ ...unwell, justWatered: true }).includes("水をもらった"),

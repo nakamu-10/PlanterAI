@@ -35,6 +35,7 @@ const SPECIES_WORDS: Record<string, string> = {
 export interface AngleContext {
   complaint: Complaint | null;
   urgency: Urgency;
+  justWatered: boolean;
   plantProfile: string;
   now: Date;
   weather: WindowWeather | null;
@@ -68,12 +69,20 @@ function angleHints(context: AngleContext): Record<Angle, string | null> {
   };
 }
 
+// 指定しないと、危険なときも「お水をもらえるかな？」のような穏やかな文になる
+const HURRY =
+  "- 危ない状態です。飼い主を責めずに、急いでいることが分かる言い方にしてください。";
+
 export function chooseAngle(
   context: AngleContext,
   random: () => number = Math.random,
-): { angle: Angle; instruction: string } | null {
+): { angle: Angle | null; instruction: string } {
   // 危険なときは、天気の話や質問を挟まず用件を伝える
-  if (context.urgency === "high") return null;
+  if (context.urgency === "high") {
+    // 水やりの直後は、値が追いつくまで水分不足のままなので、急かさない
+    const watered = context.justWatered && context.complaint === "水分不足";
+    return { angle: null, instruction: watered ? "" : HURRY };
+  }
   const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)];
   // 返事や定型文の行は切り口が無いので、数に入れない
   const recent = context.recentAngles.filter(Boolean)
