@@ -95,7 +95,7 @@ assert(
   "センサーで分からない見た目を言う文は捨てる",
   await generateDistinct(
     fake(["葉っぱが丸まっちゃうの。", "のどがかわいたの。"]).generate,
-    { recent: [], plantProfile: "calathea", budgetMs: 12_000 },
+    { recent: [], plantProfile: "calathea" },
   ) === "のどがかわいたの。",
 );
 
@@ -141,7 +141,6 @@ const run = (
   generateDistinct(llm.generate, {
     recent,
     plantProfile,
-    budgetMs: 12_000,
     now: llm.now,
   });
 
@@ -150,9 +149,18 @@ assert(
   "似た文は作り直す",
   await run(redo, [cold]) === "根っこまで冷えてきたよ。",
 );
-assert("作り直しは残り時間の半分で打ち切る", redo.timeouts[1] === 5500);
 
-const slow = fake([coldAgain, "根っこまで冷えてきたよ。"], 7000);
+const timedOut = fake(["", "根っこまで冷えてきたよ。"], 25_000);
+assert(
+  "時間切れでも、時間が残っていれば作り直す",
+  await run(timedOut, []) === "根っこまで冷えてきたよ。",
+);
+assert(
+  "1回は25秒まで、残りが少なければその半分で打ち切る",
+  timedOut.timeouts.join() === "25000,15000",
+);
+
+const slow = fake([coldAgain, "根っこまで冷えてきたよ。"], 50_000);
 assert(
   "時間が無ければ、似ていても使う",
   await run(slow, [cold]) === coldAgain && slow.timeouts.length === 1,

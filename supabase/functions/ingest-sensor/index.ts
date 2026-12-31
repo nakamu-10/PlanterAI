@@ -51,6 +51,9 @@ import {
   RECENT_MESSAGES_COMPARED,
 } from "../_shared/variety.ts";
 
+// Supabase の実行環境にある。応答を返したあとも、渡した処理が終わるまで関数を動かす
+declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void };
+
 const supabase = createClient(
   requiredEnv("SUPABASE_URL"),
   requiredEnv("SUPABASE_SERVICE_ROLE_KEY"),
@@ -249,8 +252,6 @@ Deno.serve(async (req: Request) => {
     }
 
     // 6. 遷移時のみ Layer 3: LLM生成 → LINE通知
-    let message: string | null = null;
-    let notified = false;
     const notificationSignature = JSON.stringify([
       state.emotion,
       state.complaint,
@@ -274,7 +275,23 @@ Deno.serve(async (req: Request) => {
       if (claimed !== true) willNotify = false;
     }
 
-    if (willNotify) {
+    // 生成の途中で関数が止まっても状態が残るよう、通知より先に記録する
+    const { data: emotionLog, error: emotionInsertError } = await supabase
+      .from("emotion_logs")
+      .insert({
+        device_id: device.id,
+        emotion: state.emotion,
+        complaint: state.complaint,
+        urgency: state.urgency,
+        duration_hours: state.duration_hours,
+        scores,
+        notified: false,
+      })
+      .select("id")
+      .single();
+    if (emotionInsertError) throw emotionInsertError;
+
+    const notify = async () => {
       try {
         const { data: convoRows, error: convoError } = await supabase
           .from("conversation_logs")
@@ -341,10 +358,11 @@ Deno.serve(async (req: Request) => {
           angleInstruction: instruction,
         });
 
-        // 遷移通知は即時性が高いので interactive（思考は minimal で最速寄り）。
+        // 遷移通知は interactive（思考は minimal で最速寄り）。
         // 生成が失敗しても、遷移通知を落とさずテンプレで送る。
         // どちらで送ったかは conversation_logs に残す（Edge Functionのログは
         // 無料プランだと1日で消えるため、痕跡をDB側に持たせる）。
+        let message: string;
         let source: "llm" | "fallback" = "llm";
         let finishReason = "STOP";
         const startedAt = Date.now();
@@ -358,7 +376,6 @@ Deno.serve(async (req: Request) => {
             {
               recent: (plantRows.data ?? []).map((row) => row.message),
               plantProfile: device.plant_profile,
-              budgetMs: 12_000,
             },
           );
         } catch (genErr) {
@@ -377,7 +394,16 @@ Deno.serve(async (req: Request) => {
         // LINE に届かなくても、セリフは下で記録し、アプリの吹き出しに出す。
         // 失敗の理由は通知の枠に残す（関数のログは1日で消えるため）
         const lineError = await pushIfLinked(device.line_user_id, message);
-        notified = true;
+        const { error: notifiedError } = await supabase
+          .from("emotion_logs")
+          .update({ notified: true })
+          .eq("id", emotionLog.id);
+        if (notifiedError) {
+          console.error(
+            `[${device.id}] 通知済みの記録に失敗:`,
+            notifiedError,
+          );
+        }
 
         try {
           await setNotificationClaimStatus(
@@ -430,38 +456,29 @@ Deno.serve(async (req: Request) => {
         }
         // 想定外の失敗（DB など）はここで吸収し、状態記録自体は続行する。LINE の失敗はここに来ない
         console.error(`[${device.id}] 通知生成エラー:`, err);
-        message = null;
-        notified = false;
       }
-    }
+    };
 
-    // 7. emotion_logs へ記録（常に）
-    const { error: emotionInsertError } = await supabase.from("emotion_logs")
-      .insert({
-        device_id: device.id,
-        emotion: state.emotion,
-        complaint: state.complaint,
-        urgency: state.urgency,
-        duration_hours: state.duration_hours,
-        scores,
-        notified,
-      });
-    if (emotionInsertError) throw emotionInsertError;
-
-    // 8. Layer 2b: 日照不足の日次判定（積算光量方式）
+    // 7. Layer 2b: 日照不足の日次判定（積算光量方式）
     // 毎サイクル呼ぶが、予告の14時台と締めの20時以降のほかはDBを叩かずに即returnする。
     // sensor_logs の insert より後に置くこと（今回のサンプルを積算に含めるため）。
     // 失敗しても通常の通知パイプラインは止めない。
     // 天気は0時と12時の枠ごとに1回だけ取り直す（毎回取ると、1回の失敗で晴れ扱いになる）
-    try {
-      const todayWeather = await loadTodayWeather(supabase).catch((err) => {
-        console.error("[weather] 今日の天気を読めませんでした:", err);
-        return "unavailable" as const;
-      });
-      await runDailyLightCheck(supabase, device, todayWeather);
-    } catch (err) {
-      console.error("[dailyLight] 判定エラー:", err);
-    }
+    const checkDailyLight = async () => {
+      try {
+        const todayWeather = await loadTodayWeather(supabase).catch((err) => {
+          console.error("[weather] 今日の天気を読めませんでした:", err);
+          return "unavailable" as const;
+        });
+        await runDailyLightCheck(supabase, device, todayWeather);
+      } catch (err) {
+        console.error("[dailyLight] 判定エラー:", err);
+      }
+    };
+
+    // セリフの生成は1分近くかかることがある。ESP32 は20秒しか待たないので、先に応答する
+    // 2つの通知が続くと、関数が止まる150秒を超えうるので、日照の判定は次の回に回す
+    EdgeRuntime.waitUntil(willNotify ? notify() : checkDailyLight());
 
     return json({
       ok: true,
@@ -470,8 +487,6 @@ Deno.serve(async (req: Request) => {
       missing: filtered.missing, // 欠測センサー（空配列＝全センサー正常）
       watering, // 今回の点で水やりを検出したら { before, after }
       will_notify: willNotify,
-      notified,
-      message,
     });
   } catch (err) {
     console.error("ingest-sensor 予期しないエラー:", err);

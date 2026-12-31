@@ -395,8 +395,7 @@ async function callGeminiOnce(
  * フォールバックし、その事実を conversation_logs に記録すること。
  * 句読点で終える指示をしていないプロンプト（週次サマリー）は、文末を確かめない。
  */
-// 遷移通知（interactive）は ESP32 が応答を最大20秒しか待たないので短く、
-// バッチは誰も待っていないので長めに待つ
+// 呼ぶ側が時間を決めないときの打ち切り
 const defaultTimeoutMs = (profile: LlmProfile) =>
   profile === "interactive" ? 12_000 : 30_000;
 
