@@ -1,0 +1,161 @@
+// 同じ訴えでも似たセリフが続かないように、話の入り方を変え、似た文は作り直す
+
+import { Complaint } from "./emotionTable.ts";
+import { WindowWeather } from "./weather.ts";
+
+export type Angle =
+  | "body"
+  | "time"
+  | "weather"
+  | "lastWatering"
+  | "question"
+  | "species";
+
+// 2回続けて同じ入り方にしない
+export const RECENT_ANGLES_EXCLUDED = 2;
+export const RECENT_MESSAGES_COMPARED = 20;
+// 仮の値。言い換えただけの2文は約0.6、別の話は0.1未満だった
+export const SIMILARITY_LIMIT = 0.4;
+const MAX_ATTEMPTS = 3;
+
+const WEATHER_WORDS: Record<WindowWeather, string> = {
+  sunny: "晴れ",
+  cloudy: "くもり",
+  rain: "雨",
+  snow: "雪",
+};
+
+const SPECIES_WORDS: Record<string, string> = {
+  cactus: "トゲ、ずんぐりした体",
+  calathea: "葉の模様、大きな葉",
+  everfresh: "細かい葉、夜に閉じる葉",
+  pothos: "のびるつる、葉っぱ",
+};
+
+export interface AngleContext {
+  complaint: Complaint | null;
+  plantProfile: string;
+  now: Date;
+  weather: WindowWeather | null;
+  daysSinceWatering: number | null;
+  recentAngles: (string | null)[];
+}
+
+function timeOfDay(now: Date): string {
+  const hour = (now.getUTCHours() + 9) % 24;
+  if (hour >= 5 && hour < 11) return "朝";
+  if (hour >= 11 && hour < 16) return "昼";
+  if (hour >= 16 && hour < 19) return "夕方";
+  return "夜";
+}
+
+// 事実が無い切り口は null にして、くじから外す（作り話をさせない）
+function angleHints(context: AngleContext): Record<Angle, string | null> {
+  const { complaint, weather, daysSinceWatering } = context;
+  const species = SPECIES_WORDS[context.plantProfile];
+  return {
+    body: "いま体で感じていることから話し始める",
+    time: `いまが${timeOfDay(context.now)}であることから話し始める`,
+    weather: weather
+      ? `今日の天気の予報が${WEATHER_WORDS[weather]}であることから話し始める`
+      : null,
+    lastWatering: complaint === "水分不足" && daysSinceWatering
+      ? `最後に水をもらってから${daysSinceWatering}日たつことから話し始める`
+      : null,
+    question: "飼い主への短い質問から話し始める",
+    species: species ? `自分の体の特徴（${species}）に触れて話す` : null,
+  };
+}
+
+export function chooseAngle(
+  context: AngleContext,
+  random: () => number = Math.random,
+): { angle: Angle; instruction: string } {
+  const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)];
+  // 返事や定型文の行は切り口が無いので、数に入れない
+  const recent = context.recentAngles.filter(Boolean)
+    .slice(0, RECENT_ANGLES_EXCLUDED);
+  const hints = angleHints(context);
+  const angle = pick(
+    (Object.keys(hints) as Angle[]).filter((key) =>
+      hints[key] !== null && !recent.includes(key)
+    ),
+  );
+  // 元気になったときは、頼むことがない
+  const styles = context.complaint
+    ? ["お願いする", "ひとりごとのように言う", "様子を実況する"]
+    : ["ひとりごとのように言う", "様子を実況する"];
+  // 質問から始めるときに言い方も指定すると、食い違う
+  const style = angle === "question"
+    ? ""
+    : `言い方は「${pick(styles)}」にする。`;
+  return {
+    angle,
+    instruction: `- ${hints[angle]}。${style}`,
+  };
+}
+
+function bigrams(text: string): Set<string> {
+  const chars = [...text.replace(/[。、！？!?…\s]/g, "")];
+  return new Set(chars.slice(1).map((char, i) => chars[i] + char));
+}
+
+/** 2文字ずつの組の重なり（0〜1） */
+export function similarity(a: string, b: string): number {
+  const left = bigrams(a);
+  const right = bigrams(b);
+  const shared = [...left].filter((pair) => right.has(pair)).length;
+  const total = left.size + right.size - shared;
+  return total === 0 ? 0 : shared / total;
+}
+
+/**
+ * 最近のセリフに似ていない文を作る。ESP32 が応答を待っているので、
+ * 全部の試行を budgetMs に収める。作り直しには残り時間の半分を渡す
+ * （generateMessage の中の再試行が同じ時間を使うため）
+ */
+export async function generateDistinct(
+  generate: (timeoutMs: number) => Promise<string>,
+  opts: {
+    recent: string[];
+    plantProfile: string;
+    budgetMs: number;
+    now?: () => number;
+  },
+): Promise<string> {
+  const now = opts.now ?? Date.now;
+  const startedAt = now();
+  const candidates: { message: string; score: number }[] = [];
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const elapsed = now() - startedAt;
+    if (attempt > 0 && elapsed > opts.budgetMs / 2) break;
+    let message: string;
+    try {
+      message = await generate(
+        attempt === 0
+          ? opts.budgetMs
+          : Math.floor((opts.budgetMs - elapsed) / 2),
+      );
+    } catch (error) {
+      if (candidates.length === 0) throw error;
+      break;
+    }
+    // 指示しても葉の話をすることがある
+    if (
+      opts.plantProfile === "cactus" &&
+      message.replace(/言葉|紅葉/g, "").includes("葉")
+    ) {
+      console.warn(`[variety] 葉の話を捨てました: ${message}`);
+      continue;
+    }
+    const score = Math.max(
+      0,
+      ...opts.recent.map((past) => similarity(message, past)),
+    );
+    if (score < SIMILARITY_LIMIT) return message;
+    candidates.push({ message, score });
+  }
+  const best = candidates.sort((a, b) => a.score - b.score)[0];
+  if (!best) throw new Error("使えるセリフを作れませんでした");
+  return best.message;
+}

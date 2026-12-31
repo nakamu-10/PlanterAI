@@ -39,9 +39,17 @@ import {
 import { fallbackMessage } from "../_shared/fallback.ts";
 import { pushIfLinked } from "../_shared/line.ts";
 import { runDailyLightCheck } from "../_shared/dailyLightJob.ts";
-import { loadTodayWeather } from "../_shared/dailyWeather.ts";
+import {
+  loadTodayWeather,
+  readWindowWeather,
+} from "../_shared/dailyWeather.ts";
 import { validateRawReading } from "../_shared/validation.ts";
 import { detectWatering } from "../_shared/watering.ts";
+import {
+  chooseAngle,
+  generateDistinct,
+  RECENT_MESSAGES_COMPARED,
+} from "../_shared/variety.ts";
 
 const supabase = createClient(
   requiredEnv("SUPABASE_URL"),
@@ -284,6 +292,42 @@ Deno.serve(async (req: Request) => {
           .limit(1);
         if (summaryError) throw summaryError;
 
+        const [plantRows, lastWateringRows, weather] = await Promise.all([
+          supabase
+            .from("conversation_logs")
+            .select("message, angle")
+            .eq("device_id", device.id)
+            .eq("role", "plant")
+            .order("created_at", { ascending: false })
+            .limit(RECENT_MESSAGES_COMPARED),
+          supabase
+            .from("watering_events")
+            .select("created_at")
+            .eq("device_id", device.id)
+            .order("created_at", { ascending: false })
+            .limit(1),
+          readWindowWeather(supabase),
+        ]);
+        if (plantRows.error) throw plantRows.error;
+        // 切り口に使うだけなので、読めなくても通知は送る
+        if (lastWateringRows.error) {
+          console.error(
+            `[${device.id}] 前の水やりを読めませんでした:`,
+            lastWateringRows.error,
+          );
+        }
+        const lastWateredAt = lastWateringRows.data?.[0]?.created_at;
+        const { angle, instruction } = chooseAngle({
+          complaint: state.complaint,
+          plantProfile: device.plant_profile,
+          now: new Date(),
+          weather,
+          daysSinceWatering: lastWateredAt
+            ? Math.floor((Date.now() - Date.parse(lastWateredAt)) / 86_400_000)
+            : null,
+          recentAngles: (plantRows.data ?? []).map((row) => row.angle),
+        });
+
         const prompt = buildPrompt({
           plantName: device.plant_name,
           plantProfile: device.plant_profile,
@@ -292,6 +336,7 @@ Deno.serve(async (req: Request) => {
           recentConversation: (convoRows ?? []) as ConversationEntry[],
           relationshipSummary: summaryRows?.[0]?.summary ?? null,
           justWatered: recentlyWatered || watering !== null,
+          angleInstruction: instruction,
         });
 
         // 遷移通知は即時性が高いので interactive（思考は minimal で最速寄り）。
@@ -302,9 +347,17 @@ Deno.serve(async (req: Request) => {
         let finishReason = "STOP";
         const startedAt = Date.now();
         try {
-          message = enforceMessageLength(
-            await generateMessage(prompt, "interactive"),
-            60,
+          message = await generateDistinct(
+            async (timeoutMs) =>
+              enforceMessageLength(
+                await generateMessage(prompt, "interactive", { timeoutMs }),
+                60,
+              ),
+            {
+              recent: (plantRows.data ?? []).map((row) => row.message),
+              plantProfile: device.plant_profile,
+              budgetMs: 12_000,
+            },
           );
         } catch (genErr) {
           console.error(
@@ -351,6 +404,7 @@ Deno.serve(async (req: Request) => {
           source,
           finish_reason: finishReason,
           llm_ms: llmMs,
+          angle: source === "llm" ? angle : null,
         });
         if (convoInsertError) {
           // LINE送信済みなので再送はせず、状態ログの保存を優先する。
