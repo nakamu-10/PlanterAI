@@ -28,7 +28,7 @@ const WEATHER_WORDS: Record<WindowWeather, string> = {
 const SPECIES_WORDS: Record<string, string> = {
   cactus: "トゲ、ずんぐりした体",
   calathea: "葉の模様、大きな葉",
-  everfresh: "細かい葉、夜に閉じる葉",
+  everfresh: "細かい葉",
   pothos: "のびるつる、葉っぱ",
 };
 

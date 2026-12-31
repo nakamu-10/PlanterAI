@@ -17,6 +17,7 @@ import {
 } from "./llm.ts";
 import { DIM_DAY_FALLBACK, fallbackMessage } from "./fallback.ts";
 import { pushIfLinked } from "./line.ts";
+import { generateDistinct } from "./variety.ts";
 import {
   countConsecutiveShortDays,
   DAILY_LIGHT,
@@ -207,7 +208,15 @@ export async function runDailyLightCheck(
   let finishReason = "STOP";
   const startedAt = Date.now();
   try {
-    message = enforceMessageLength(await generateMessage(prompt, "batch"), 60);
+    // 似た文は比べず、センサーで分からない見た目を言う文だけを作り直す
+    message = await generateDistinct(
+      async (timeoutMs) =>
+        enforceMessageLength(
+          await generateMessage(prompt, "batch", { timeoutMs }),
+          60,
+        ),
+      { recent: [], plantProfile: device.plant_profile, budgetMs: 30_000 },
+    );
   } catch (e) {
     console.error(
       "[dailyLight] セリフ生成に失敗、テンプレにフォールバック:",

@@ -99,6 +99,13 @@ assert(
   ) === "のどがかわいたの。",
 );
 
+assert(
+  "葉を閉じる話をさせない",
+  all({ plantProfile: "everfresh" }).every((r) =>
+    !r.instruction.includes("閉じる")
+  ),
+);
+
 const cold =
   "2時間前にも言ったけどやっぱりお部屋が寒いの。あたたかいところに置いてほしいな。";
 const coldAgain =
