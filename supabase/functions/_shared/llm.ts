@@ -399,14 +399,18 @@ async function callGeminiOnce(
 const defaultTimeoutMs = (profile: LlmProfile) =>
   profile === "interactive" ? 12_000 : 30_000;
 
-// 話しかけへの返事は、飼い主が待つだけなので通知より長く待つ。12秒では
-// 1割ほどが時間切れになり、かみ合わない定型文になっていた（#89）
+// 返事を1回作るのに待つ時間。作り直しと LINE への送信を足しても、
+// 返信用のトークンが切れる1分に収める
 export const REPLY_TIMEOUT_MS = 20_000;
 
 export async function generateMessage(
   prompt: string,
   profile: LlmProfile = "batch",
-  { checkSentenceEnd = true, timeoutMs = defaultTimeoutMs(profile) } = {},
+  {
+    checkSentenceEnd = true,
+    timeoutMs = defaultTimeoutMs(profile),
+    retryOnTimeout = false,
+  } = {},
 ): Promise<string> {
   // 再試行も起点と同じ時間で打ち切る
   try {
@@ -420,11 +424,14 @@ export async function generateMessage(
     );
   } catch (e) {
     const httpFailed = e instanceof LlmHttpError && e.retryable;
-    const retryable = httpFailed || e instanceof LlmTruncatedError ||
+    const timedOut = retryOnTimeout && e instanceof Error &&
+      e.name === "TimeoutError";
+    const retryable = httpFailed || timedOut ||
+      e instanceof LlmTruncatedError ||
       e instanceof LlmEmptyResponseError;
     if (!retryable) throw e;
 
-    const model = httpFailed ? GEMINI_FALLBACK_MODEL : GEMINI_MODEL;
+    const model = httpFailed || timedOut ? GEMINI_FALLBACK_MODEL : GEMINI_MODEL;
     console.warn(
       `[llm] 1回目が失敗、${model} で条件を変えて再生成します (${
         describeLlmFailure(e)

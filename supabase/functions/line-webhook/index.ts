@@ -1,6 +1,12 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { createReply, saveExchange } from "../_shared/conversation.ts";
-import { replyLineMessage } from "../_shared/line.ts";
+import {
+  type ConversationDevice,
+  createReply,
+  type Reply,
+  saveExchange,
+} from "../_shared/conversation.ts";
+import { fallbackReply } from "../_shared/fallback.ts";
+import { replyLineMessage, showLoading } from "../_shared/line.ts";
 import {
   isGroupTalk,
   type LineSource,
@@ -10,6 +16,9 @@ import {
   talkIdOf,
   withoutBotMention,
 } from "../_shared/lineTalk.ts";
+
+// Supabase の実行環境にある。応答を返したあとも、渡した処理が終わるまで関数を動かす
+declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void };
 
 const supabase = createClient(
   requiredEnv("SUPABASE_URL"),
@@ -84,16 +93,25 @@ async function setEventStatus(
   if (error) throw error;
 }
 
-async function processEvent(event: LineEvent): Promise<void> {
+interface ReplyTarget {
+  device: ConversationDevice;
+  talkId: string;
+  replyToken: string;
+  plantText: string;
+  group: boolean;
+}
+
+// 返事をしないイベントなら null
+async function findReplyTarget(event: LineEvent): Promise<ReplyTarget | null> {
   // グループと鉢を結ぶのは SQL で行う（README の「家族のグループと結ぶ」）。
   // そのときに使うグループの ID を、ログで分かるようにしておく
   if (event.type === "join") {
     console.log("LINE のグループに招待されました:", talkIdOf(event.source));
-    return;
+    return null;
   }
   if (event.type !== "message" || event.message?.type !== "text") {
     console.log("非対応のイベント種別をスキップ:", event.type ?? "unknown");
-    return;
+    return null;
   }
 
   const talkId = talkIdOf(event.source);
@@ -110,24 +128,51 @@ async function processEvent(event: LineEvent): Promise<void> {
     .eq("line_user_id", talkId)
     .order("created_at", { ascending: true });
   if (deviceError) throw deviceError;
+  const group = isGroupTalk(event.source);
   const device = pickDevice(devices ?? [], userText, {
-    group: isGroupTalk(event.source),
+    group,
     mentioned: mentionsBot(event.message),
   });
   if (!device) {
     console.log("返事をする鉢のないLINEイベントをスキップしました");
-    return;
+    return null;
   }
 
   // 「@PlanterAI」は植物への言葉ではないので、Gemini にも記録にも渡さない
   const plantText = withoutBotMention(event.message) || userText;
-  const reply = await createReply(supabase, device, plantText);
+  return { device, talkId, replyToken, plantText, group };
+}
+
+async function sendReply(
+  { device, talkId, replyToken, plantText, group }: ReplyTarget,
+): Promise<void> {
+  // 返信用のトークンは1分で切れるので、表示が出るのを待たずに返事を作り始める
+  if (!group) showLoading(talkId);
+  let reply: Reply;
+  try {
+    reply = await createReply(supabase, device, plantText);
+  } catch (err) {
+    // 応答は済んでいて LINE からの再送が無いので、もう一度話してもらう
+    await replyLineMessage(replyToken, fallbackReply());
+    throw err;
+  }
   await replyLineMessage(replyToken, reply.text);
-  // LINE送信後に2発言をまとめて保存する。送信前にユーザー発言だけを保存すると、
-  // LINE側の一時障害でWebhookが再送された際に同じ発言が重複してしまう。
   await saveExchange(supabase, device.id, plantText, reply);
 
   console.log(`[${device.id}] LINE返信を送信しました`);
+}
+
+async function finishEvent(eventId: string, err?: unknown): Promise<void> {
+  if (err) console.error(`Webhookイベント ${eventId} の処理に失敗:`, err);
+  try {
+    await setEventStatus(
+      eventId,
+      err ? "failed" : "completed",
+      err ? String(err) : null,
+    );
+  } catch (statusErr) {
+    console.error("Webhookイベントの状態を保存できませんでした:", statusErr);
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -157,6 +202,7 @@ Deno.serve(async (req: Request) => {
   }
 
   let failed = false;
+  const tasks: Promise<void>[] = [];
   for (const event of Array.isArray(payload.events) ? payload.events : []) {
     const eventId = event.webhookEventId;
     if (!eventId) {
@@ -165,42 +211,34 @@ Deno.serve(async (req: Request) => {
       continue;
     }
 
-    let claimed = false;
     try {
-      claimed = await claimEvent(eventId);
-      if (!claimed) {
+      if (!await claimEvent(eventId)) {
         console.log("処理済み、または処理中のイベントをスキップ:", eventId);
         continue;
       }
-
-      await processEvent(event);
-      try {
-        await setEventStatus(eventId, "completed");
-      } catch (statusErr) {
-        // 返信が成功した後に500を返すと、LINEの再送で二重返信になりうる。
-        // processing のリース中は再送を抑止できるため、ここでは成功応答を返す。
-        console.error(
-          "Webhookイベントの完了状態を保存できませんでした:",
-          statusErr,
-        );
-      }
     } catch (err) {
       failed = true;
-      console.error(`Webhookイベント ${eventId} の処理に失敗:`, err);
-      if (claimed) {
-        try {
-          await setEventStatus(eventId, "failed", String(err));
-        } catch (statusErr) {
-          console.error(
-            "Webhookイベントの失敗状態を保存できませんでした:",
-            statusErr,
-          );
-        }
-      }
+      console.error(`Webhookイベント ${eventId} を受け取れませんでした:`, err);
+      continue;
+    }
+
+    // 鉢を探すところまでは応答の前に済ませ、失敗したら LINE に再送してもらう
+    try {
+      const target = await findReplyTarget(event);
+      tasks.push(
+        (target ? sendReply(target) : Promise.resolve()).then(
+          () => finishEvent(eventId),
+          (err) => finishEvent(eventId, err),
+        ),
+      );
+    } catch (err) {
+      failed = true;
+      await finishEvent(eventId, err);
     }
   }
+  // 返事の生成は40秒かかることがあるので、先に LINE に応答する
+  EdgeRuntime.waitUntil(Promise.all(tasks));
 
-  // 一部だけ失敗した場合も500を返す。LINEの再送では完了済みイベントを
-  // スキップし、failedになったイベントだけを再取得する。
+  // 再送では、終わったイベントと返事を作っているイベントをとばす
   return new Response(failed ? "Retry" : "OK", { status: failed ? 500 : 200 });
 });

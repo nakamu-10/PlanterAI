@@ -1,6 +1,7 @@
 // Gemini を待つ時間を、呼ぶ側で変えられることの検証（#89）
 // 実行: npx tsx tests/llmTimeout.test.ts
 import {
+  GEMINI_FALLBACK_MODEL,
   generateMessage,
   REPLY_TIMEOUT_MS,
 } from "../supabase/functions/_shared/llm.ts";
@@ -24,8 +25,10 @@ function assert(name: string, condition: boolean, detail = "") {
   env: { get: () => "test-key" },
 };
 let calls = 0;
-globalThis.fetch = ((_url: string, init?: RequestInit) => {
+let lastUrl = "";
+globalThis.fetch = ((url: string, init?: RequestInit) => {
   calls++;
+  lastUrl = String(url);
   return new Promise((_resolve, reject) => {
     // Node の AbortSignal.timeout はプロセスを生かさないので、打ち切りまで待たせる
     const keepAlive = setInterval(() => {}, 1_000);
@@ -38,7 +41,10 @@ globalThis.fetch = ((_url: string, init?: RequestInit) => {
 console.warn = () => {};
 
 console.log("--- 待つ時間 ---");
-assert("返事は通知（12秒）より長く待つ", REPLY_TIMEOUT_MS > 12_000);
+assert(
+  "作り直しと LINE への送信（8秒）を足しても、1分より10秒以上短い",
+  REPLY_TIMEOUT_MS * 2 + 8_000 <= 50_000,
+);
 
 const startedAt = Date.now();
 let error: unknown = null;
@@ -54,6 +60,17 @@ assert(
   `${String(error)} ${elapsed}ms`,
 );
 assert("時間切れは作り直さない（1回だけ呼ぶ）", calls === 1, `${calls}回`);
+
+calls = 0;
+await generateMessage("テスト", "interactive", {
+  timeoutMs: 100,
+  retryOnTimeout: true,
+}).catch(() => {});
+assert(
+  "返事は、時間切れなら予備のモデルで1回だけ作り直す",
+  calls === 2 && lastUrl.includes(GEMINI_FALLBACK_MODEL),
+  `${calls}回 ${lastUrl}`,
+);
 
 console.log(`\n結果: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

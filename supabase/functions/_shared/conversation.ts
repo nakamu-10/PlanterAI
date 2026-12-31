@@ -126,6 +126,7 @@ export async function createReply(
     const text = enforceMessageLength(
       await generateMessage(replyPrompt, "interactive", {
         timeoutMs: REPLY_TIMEOUT_MS,
+        retryOnTimeout: true,
       }),
       40,
     );
