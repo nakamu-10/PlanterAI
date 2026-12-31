@@ -126,6 +126,16 @@ assert(
     "体が冷えたよ。",
 );
 assert(
+  "「言葉」は葉の話にしない",
+  await run(fake(["言葉が寒いよ。"]), [], "cactus") === "言葉が寒いよ。",
+);
+assert(
+  "質問の切り口では、言い方を指定しない",
+  all({}).filter((r) => r.angle === "question").every((r) =>
+    !r.instruction.includes("言い方")
+  ),
+);
+assert(
   "使える文が無ければ失敗にして、定型文に任せる",
   await run(fake(["葉が寒いよ。"]), [], "cactus").then(
     () => false,

@@ -309,7 +309,13 @@ Deno.serve(async (req: Request) => {
           readWindowWeather(supabase),
         ]);
         if (plantRows.error) throw plantRows.error;
-        if (lastWateringRows.error) throw lastWateringRows.error;
+        // 切り口に使うだけなので、読めなくても通知は送る
+        if (lastWateringRows.error) {
+          console.error(
+            `[${device.id}] 前の水やりを読めませんでした:`,
+            lastWateringRows.error,
+          );
+        }
         const lastWateredAt = lastWateringRows.data?.[0]?.created_at;
         const { angle, instruction } = chooseAngle({
           complaint: state.complaint,
@@ -319,7 +325,9 @@ Deno.serve(async (req: Request) => {
           daysSinceWatering: lastWateredAt
             ? Math.floor((Date.now() - Date.parse(lastWateredAt)) / 86_400_000)
             : null,
-          recentAngles: (plantRows.data ?? []).map((row) => row.angle),
+          // 返事や定型文の行は切り口が無いので、数に入れない
+          recentAngles: (plantRows.data ?? []).map((row) => row.angle)
+            .filter(Boolean),
         });
 
         const prompt = buildPrompt({

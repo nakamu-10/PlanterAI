@@ -83,9 +83,13 @@ export function chooseAngle(
   const styles = context.complaint
     ? ["お願いする", "ひとりごとのように言う", "様子を実況する"]
     : ["ひとりごとのように言う", "様子を実況する"];
+  // 質問から始めるときに言い方も指定すると、食い違う
+  const style = angle === "question"
+    ? ""
+    : `言い方は「${pick(styles)}」にする。`;
   return {
     angle,
-    instruction: `- ${hints[angle]}。言い方は「${pick(styles)}」にする。`,
+    instruction: `- ${hints[angle]}。${style}`,
   };
 }
 
@@ -135,7 +139,13 @@ export async function generateDistinct(
       break;
     }
     // 指示しても葉の話をすることがある
-    if (opts.plantProfile === "cactus" && message.includes("葉")) continue;
+    if (
+      opts.plantProfile === "cactus" &&
+      message.replace(/言葉|紅葉/g, "").includes("葉")
+    ) {
+      console.warn(`[variety] 葉の話を捨てました: ${message}`);
+      continue;
+    }
     const score = Math.max(
       0,
       ...opts.recent.map((past) => similarity(message, past)),
