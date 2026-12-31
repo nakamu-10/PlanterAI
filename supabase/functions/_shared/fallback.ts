@@ -66,8 +66,8 @@ const FALLBACK_LINES: Record<Complaint, Record<Tone, string>> = {
     strong: "暑いのがずっと続いているの。すずしい場所に移してほしいな",
   },
   "湿度低すぎ": {
-    mild: "空気が乾いて葉先がかさかさするの。すこし潤いがほしいな",
-    strong: "乾いた空気が続いているの。葉先までかさかさしてきたの",
+    mild: "空気が乾いているみたい。すこし潤いがほしいな",
+    strong: "乾いた空気が続いているの。そろそろ潤いがほしいな",
   },
   "湿度高すぎ": {
     mild: "空気がじめじめして息苦しいの。風を通してほしいな",
@@ -82,14 +82,6 @@ export const DIM_DAY_FALLBACK =
 /** 不調がないとき（満足）の定型セリフ */
 const FALLBACK_SATISFIED = "今日はごきげんだよ。いつもありがとうね";
 
-// サボテンに葉は無いので、葉の言葉が入る定型文は差し替える
-const CACTUS_LINES: Partial<typeof FALLBACK_LINES> = {
-  "湿度低すぎ": {
-    mild: "空気が乾いて体がかさかさするの。すこし潤いがほしいな",
-    strong: "乾いた空気が続いているの。体までかさかさしてきたの",
-  },
-};
-
 /**
  * 主訴と感情に対応する定型セリフを返す。
  * complaint が null（満足）のときは感情によらず満足時セリフを返す。
@@ -98,14 +90,10 @@ const CACTUS_LINES: Partial<typeof FALLBACK_LINES> = {
 export function fallbackMessage(
   complaint: Complaint | null,
   emotion?: Emotion | null,
-  plantProfile?: string,
 ): string {
   if (!complaint) return FALLBACK_SATISFIED;
   const tone = (emotion && TONE_BY_EMOTION[emotion]) ?? "mild";
-  const override = plantProfile === "cactus"
-    ? CACTUS_LINES[complaint]
-    : undefined;
-  return (override ?? FALLBACK_LINES[complaint])[tone];
+  return FALLBACK_LINES[complaint][tone];
 }
 
 // 話しかけられたときの返事が作れなかったときの定型文。気分の定型文を返すと、

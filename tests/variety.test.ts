@@ -16,6 +16,8 @@ function assert(name: string, cond: boolean) {
 
 const context: AngleContext = {
   complaint: "水分不足",
+  urgency: "medium",
+  justWatered: false,
   plantProfile: "cactus",
   now: new Date("2026-12-31T22:00:00Z"),
   weather: null,
@@ -67,6 +69,41 @@ assert(
 assert(
   "元気になったときは、お願いさせない",
   all({ complaint: null }).every((r) => !r.instruction.includes("お願い")),
+);
+
+const danger = chooseAngle({ ...context, urgency: "high" });
+assert(
+  "危険なときは、切り口の代わりに急ぎの言い方を指示する",
+  danger.angle === null && danger.instruction.includes("急いでいる"),
+);
+assert(
+  "水やりの直後は、水分不足でも急かさない",
+  chooseAngle({ ...context, urgency: "high", justWatered: true })
+    .instruction === "",
+);
+
+assert(
+  "水やりの直後でも、水分不足でなければ急かす",
+  chooseAngle({
+    ...context,
+    urgency: "high",
+    justWatered: true,
+    complaint: "温度低すぎ",
+  }).instruction.includes("急いでいる"),
+);
+assert(
+  "センサーで分からない見た目を言う文は捨てる",
+  await generateDistinct(
+    fake(["葉っぱが丸まっちゃうの。", "のどがかわいたの。"]).generate,
+    { recent: [], plantProfile: "calathea", budgetMs: 12_000 },
+  ) === "のどがかわいたの。",
+);
+
+assert(
+  "葉を閉じる話をさせない",
+  all({ plantProfile: "everfresh" }).every((r) =>
+    !r.instruction.includes("閉じる")
+  ),
 );
 
 const cold =

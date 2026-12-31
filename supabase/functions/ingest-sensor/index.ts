@@ -319,6 +319,8 @@ Deno.serve(async (req: Request) => {
         const lastWateredAt = lastWateringRows.data?.[0]?.created_at;
         const { angle, instruction } = chooseAngle({
           complaint: state.complaint,
+          urgency: state.urgency,
+          justWatered: recentlyWatered || watering !== null,
           plantProfile: device.plant_profile,
           now: new Date(),
           weather,
@@ -369,7 +371,6 @@ Deno.serve(async (req: Request) => {
           message = fallbackMessage(
             state.complaint,
             state.emotion,
-            device.plant_profile,
           );
         }
         const llmMs = Date.now() - startedAt;

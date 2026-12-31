@@ -1,6 +1,6 @@
 // 同じ訴えでも似たセリフが続かないように、話の入り方を変え、似た文は作り直す
 
-import { Complaint } from "./emotionTable.ts";
+import { Complaint, Urgency } from "./emotionTable.ts";
 import { WindowWeather } from "./weather.ts";
 
 export type Angle =
@@ -28,18 +28,24 @@ const WEATHER_WORDS: Record<WindowWeather, string> = {
 const SPECIES_WORDS: Record<string, string> = {
   cactus: "トゲ、ずんぐりした体",
   calathea: "葉の模様、大きな葉",
-  everfresh: "細かい葉、夜に閉じる葉",
+  everfresh: "細かい葉",
   pothos: "のびるつる、葉っぱ",
 };
 
 export interface AngleContext {
   complaint: Complaint | null;
+  urgency: Urgency;
+  justWatered: boolean;
   plantProfile: string;
   now: Date;
   weather: WindowWeather | null;
   daysSinceWatering: number | null;
   recentAngles: (string | null)[];
 }
+
+// 指示しても言うことがある、センサーで分からない見た目の言葉
+const UNSEEN_LOOKS =
+  /丸ま|まるま|しおれ|しなび|しなしな|パリパリ|ぱりぱり|カピカピ|かぴかぴ|カサカサ|かさかさ|葉先/;
 
 function timeOfDay(now: Date): string {
   const hour = (now.getUTCHours() + 9) % 24;
@@ -67,10 +73,20 @@ function angleHints(context: AngleContext): Record<Angle, string | null> {
   };
 }
 
+// 指定しないと、危険なときも「お水をもらえるかな？」のような穏やかな文になる
+const HURRY =
+  "- 危ない状態です。飼い主を責めずに、急いでいることが分かる言い方にしてください。";
+
 export function chooseAngle(
   context: AngleContext,
   random: () => number = Math.random,
-): { angle: Angle; instruction: string } {
+): { angle: Angle | null; instruction: string } {
+  // 危険なときは、天気の話や質問を挟まず用件を伝える
+  if (context.urgency === "high") {
+    // 水やりの直後は、値が追いつくまで水分不足のままなので、急かさない
+    const watered = context.justWatered && context.complaint === "水分不足";
+    return { angle: null, instruction: watered ? "" : HURRY };
+  }
   const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)];
   // 返事や定型文の行は切り口が無いので、数に入れない
   const recent = context.recentAngles.filter(Boolean)
@@ -142,10 +158,11 @@ export async function generateDistinct(
     }
     // 指示しても葉の話をすることがある
     if (
-      opts.plantProfile === "cactus" &&
-      message.replace(/言葉|紅葉/g, "").includes("葉")
+      UNSEEN_LOOKS.test(message) ||
+      (opts.plantProfile === "cactus" &&
+        message.replace(/言葉|紅葉/g, "").includes("葉"))
     ) {
-      console.warn(`[variety] 葉の話を捨てました: ${message}`);
+      console.warn(`[variety] 葉や見た目の話を捨てました: ${message}`);
       continue;
     }
     const score = Math.max(

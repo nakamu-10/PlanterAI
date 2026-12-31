@@ -79,23 +79,22 @@ function serializeConversation(
 // 主訴ごとの追加注意書き（誇張・断定を防ぐガード）
 // 特に「湿度高すぎ」は、湿度センサー単体ではカビ・軟腐を断定できない
 // （風通しとの複合要因）ため、断定的なセリフを禁止する。
-export function complaintCaution(
-  complaint: string | null,
-  plantProfile: string,
-): string {
+export function complaintCaution(complaint: string | null): string {
   switch (complaint) {
     case "水分不足":
       return "\n- 土の水が足りない状態です。「のどがかわいた」のように伝えてください（「お腹がすいた」ではありません）。";
     case "湿度高すぎ":
       return "\n- 空気が湿りすぎている状態です。「カビが生えた」「腐った」など、実際には確認できていない被害を断定してはいけません。「じめじめして息苦しい」「風を通してほしい」程度の体感にとどめてください。";
     case "湿度低すぎ":
-      return `\n- 空気が乾燥している状態です（土の水やりの話ではありません）。「${
-        plantProfile === "cactus" ? "体" : "葉先"
-      }がかさかさする」「空気が乾く」といった空気の乾燥として伝えてください。「のど」「お水」という言葉は使わないでください（土の水やりと混同するため）。`;
+      return "\n- 空気が乾燥している状態です（土の水やりの話ではありません）。「空気が乾く」「潤いがほしい」のように伝えてください。「のど」「お水」という言葉は使わないでください（土の水やりと混同するため）。";
     default:
       return "";
   }
 }
+
+// センサーで分かるのは土の水分・温度・明るさ・湿度だけ
+export const UNSEEN_LOOKS_RULE =
+  "- 葉や体の見た目の変化（丸まる、しおれる、かさかさする、色が変わるなど）は、センサーでは分からないので言わないでください。";
 
 // 最近の自分の発言。同じ文末や言い回しが続かないよう、プロンプトで避けさせる
 // （直前の1通だけだと「〜ボク最高に幸せなの」に何度も戻った）
@@ -184,9 +183,8 @@ ${recentPlantMessages(opts.recentConversation)}
 ${noGuessedThanks("「直前の出来事」に書かれていない")}
 - 伝えることは1つだけに絞ってください。挨拶・近況・要求を全部詰め込まないこと。
 - 呼びかけで文章を始めないでください。
-- 絵文字は使わないでください。${
-    complaintCaution(opts.state.complaint, opts.plantProfile)
-  }
+- 絵文字は使わないでください。${complaintCaution(opts.state.complaint)}
+${UNSEEN_LOOKS_RULE}
 ${SENTENCE_END_RULE}
 - 60文字以内。メッセージ本文のみを出力し、引用符や説明は付けないでください。`;
 }
@@ -563,8 +561,9 @@ ${
     )
   }
 ${todayLightRule}${touchRule}- 意図の分からない返信にはオウム返しで答えてください。${
-    complaintCaution(opts.state.complaint, opts.plantProfile)
+    complaintCaution(opts.state.complaint)
   }
+${UNSEEN_LOOKS_RULE}
 ${SENTENCE_END_RULE}
 - 40文字以内。メッセージ本文のみを出力し、引用符や説明は付けないでください。`;
 }

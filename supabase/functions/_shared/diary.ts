@@ -4,8 +4,7 @@
 import type { PlantProfile } from "./config.ts";
 import { integrateLuxHours, jstDateKey } from "./dailyLight.ts";
 import type { LineFlexMessage } from "./line.ts";
-import { PLANT_PROFILES } from "./config.ts";
-import { CHARACTERS, complaintCaution } from "./llm.ts";
+import { CHARACTERS, complaintCaution, UNSEEN_LOOKS_RULE } from "./llm.ts";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -277,13 +276,11 @@ ${recent}
 - 数字やパーセントをそのまま書かず、気持ちの言葉にしてください。
 - 最近の日記と、同じ言い回しや同じ文末を使わないでください。
 - 絵文字は使わないでください。
+${UNSEEN_LOOKS_RULE}
 - 文は必ず「。」「！」「？」のどれかで終えてください。
 - 70文字以内。文だけを出力し、日付や引用符や説明は付けないでください。${
     // セリフと同じ注意。空気の乾燥を「のど」「お水」と書くと、土の水やりと取り違えさせる
-    complaintCaution(
-      longComplaint,
-      opts.plantKind === PLANT_PROFILES.cactus.displayName ? "cactus" : "",
-    )}`;
+    complaintCaution(longComplaint)}`;
 }
 
 export function isSundayJst(d: Date): boolean {
